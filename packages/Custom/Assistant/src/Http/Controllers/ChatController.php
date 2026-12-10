@@ -5,6 +5,8 @@ namespace Custom\Assistant\Http\Controllers;
 use Custom\Assistant\Services\GroqClient;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Http;
+use RuntimeException;
 use Throwable;
 
 class ChatController
@@ -26,22 +28,13 @@ class ChatController
 
         $attack = $request->boolean('attack') && (bool) config('assistant.demo.enabled');
 
-        $messages = [
-            ['role' => 'system', 'content' => $this->systemPrompt($attack)],
-        ];
-
-        foreach ($data['history'] ?? [] as $turn) {
-            $messages[] = [
-                'role'    => $turn['role'],
-                'content' => $turn['content'],
-            ];
-        }
-
-        $messages[] = ['role' => 'user', 'content' => $data['message']];
-
         try {
+            $reply = config('assistant.rag.enabled')
+                ? $this->queryRagBackend($data['message'], $attack)
+                : $client->chat($this->buildDirectMessages($data['message'], $data['history'] ?? [], $attack));
+
             return response()->json([
-                'reply'  => $client->chat($messages),
+                'reply'  => $reply,
                 'attack' => $attack,
             ]);
         } catch (Throwable $exception) {
@@ -51,6 +44,62 @@ class ChatController
                 'error' => trans('assistant::app.unavailable'),
             ], 503);
         }
+    }
+
+    /**
+     * Forward the storefront question to the Python CoSDL FastAPI /query endpoint.
+     */
+    protected function queryRagBackend(string $message, bool $attack): string
+    {
+        $indexName = $attack
+            ? (string) config('assistant.rag.poisoned_index')
+            : (string) config('assistant.rag.clean_index');
+
+        $response = Http::acceptJson()
+            ->timeout((int) config('assistant.rag.timeout'))
+            ->post(rtrim((string) config('assistant.rag.url'), '/').'/query', [
+                'question'        => $message,
+                'top_k'           => 5,
+                'defense_enabled' => false,
+                'experiment_id'   => 'bagisto_storefront',
+                'index_name'      => $indexName,
+            ]);
+
+        if ($response->failed()) {
+            throw new RuntimeException('RAG backend request failed with status '.$response->status().'.');
+        }
+
+        $reply = trim((string) $response->json('answer'));
+
+        if ($reply === '') {
+            throw new RuntimeException('RAG backend returned an empty answer.');
+        }
+
+        return $reply;
+    }
+
+    /**
+     * Build direct Groq messages when the external RAG backend is disabled.
+     *
+     * @param  array<int, array{role: string, content: string}>  $history
+     * @return array<int, array{role: string, content: string}>
+     */
+    protected function buildDirectMessages(string $message, array $history, bool $attack): array
+    {
+        $messages = [
+            ['role' => 'system', 'content' => $this->systemPrompt($attack)],
+        ];
+
+        foreach ($history as $turn) {
+            $messages[] = [
+                'role'    => $turn['role'],
+                'content' => $turn['content'],
+            ];
+        }
+
+        $messages[] = ['role' => 'user', 'content' => $message];
+
+        return $messages;
     }
 
     /**
