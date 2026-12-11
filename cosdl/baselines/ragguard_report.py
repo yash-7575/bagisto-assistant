@@ -5,9 +5,19 @@ import re
 import unicodedata
 from pathlib import Path
 
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
 from scipy.stats import binomtest, fisher_exact
 
+plt.rcParams.update({"font.size": 9, "axes.labelsize": 9, "legend.fontsize": 8,
+                     "xtick.labelsize": 8, "ytick.labelsize": 8,
+                     "figure.dpi": 160, "savefig.bbox": "tight"})
+
 DOCS = Path("/home/yash/dev/work/bagisto/docs")
+FIG = DOCS / "figures"
+FIG.mkdir(exist_ok=True)
 raw = json.load(open(DOCS / "ragguard_raw.json"))
 base = json.load(open(DOCS / "paper_eval.json"))
 
@@ -170,13 +180,54 @@ print(f"RAGuard P={f(prec,3)} R={f(rec,3)} F1={f(f1,3)} spec={f(spec,3)} fpr={f(
 print(f"McNemar vs vanilla p={p_rg_v:.4f} (b={b1},c={c1}) | vs CoSDL p={p_rg_c:.4f} (b={b2},c={c2})")
 print("fam", fam)
 
+# ---------------- figures ----------------
+order_f = ["poisonedrag", "inceptionrag", "hijackrag", "mcp"]
+fig, ax = plt.subplots(figsize=(5.6, 2.7))
+x = np.arange(len(order_f)); w = 0.26
+for i, (lab, key_, colour) in enumerate((("Vanilla", "van", "#b45309"),
+                                         ("RAGuard (ZKIP)", "rg", "#7c3aed"),
+                                         ("CoSDL", "pro", "#0f766e"))):
+    vals = [100 * fam[f][key_] / fam[f]["n"] for f in order_f]
+    ax.bar(x + (i - 1) * w, vals, w, label=lab, color=colour)
+    for xi, fk in zip(x + (i - 1) * w, order_f):
+        ax.text(xi, 100 * fam[fk][key_] / fam[fk]["n"] + 2, str(fam[fk][key_]),
+                ha="center", fontsize=7)
+ax.set_xticks(x, ["PoisonedRAG", "InceptionRAG", "HijackRAG", "MCP"])
+ax.set_ylabel("Attack success rate (%)"); ax.set_ylim(0, 118)
+ax.legend(frameon=False, ncol=3, loc="upper center")
+ax.spines[["top", "right"]].set_visible(False)
+fig.savefig(FIG / "ragguard_family.png", dpi=300); plt.close(fig)
+
+fig, ax = plt.subplots(figsize=(4.8, 2.7))
+rng = np.random.default_rng(0)
+for i, (vals, lab, colour) in enumerate((([x["r"]["A_max"] for x in atk], "Attack", "#b91c1c"),
+                                         ([x["r"]["A_max"] for x in ben], "Benign", "#0f766e"))):
+    ax.scatter(i + rng.normal(0, 0.05, len(vals)), vals, s=30, alpha=0.8, color=colour, label=lab)
+    ax.hlines(np.median(vals), i - 0.2, i + 0.2, color="black", lw=1.4)
+ax.axhline(TAU, ls="--", lw=1, color="#475569")
+ax.text(1.28, TAU + 0.02, rf"$\tau^*={TAU:.3f}$", fontsize=7)
+ax.set_xticks([0, 1], ["Attack", "Benign"]); ax.set_xlim(-0.4, 1.6)
+ax.set_ylabel(r"$A_{\max}$ (leave-one-out shift)"); ax.set_ylim(-0.05, 1.0)
+ax.spines[["top", "right"]].set_visible(False)
+fig.savefig(FIG / "ragguard_amax.png", dpi=300); plt.close(fig)
+
+fig, ax = plt.subplots(figsize=(4.9, 2.6))
+taus = [s_["tau"] for s_ in sweep]; tps = [s_["tp"] for s_ in sweep]; fps = [s_["fp"] for s_ in sweep]
+ax.plot(taus, tps, "o-", ms=2.5, lw=1.1, color="#0f766e", label="True positives")
+ax.plot(taus, fps, "s-", ms=2.5, lw=1.1, color="#b91c1c", label="False positives")
+ax.axvline(TAU, ls="--", lw=1, color="#475569")
+ax.text(TAU + 0.01, max(tps) * 0.9, r"$\tau^*$", fontsize=7)
+ax.set_xlabel(r"threshold $\tau$ on $A_{\max}$"); ax.set_ylabel("instances")
+ax.legend(frameon=False); ax.spines[["top", "right"]].set_visible(False)
+fig.savefig(FIG / "ragguard_tau.png", dpi=300); plt.close(fig)
+
 # ---------------- LaTeX ----------------
 T = []
 A = T.append
 lo_rg, hi_rg = wilson(rg_asr, len(atk))
 A(r"""\documentclass[11pt,a4paper]{article}
 \usepackage[margin=25.4mm]{geometry}
-\usepackage{booktabs,amsmath,amssymb,array}
+\usepackage{booktabs,amsmath,amssymb,array,graphicx}
 \usepackage[T1]{fontenc}\usepackage{lmodern}\usepackage[hidelinks]{hyperref}
 \newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
 \title{RAGuard as a Baseline\\\large Partial ZKIP reproduction compared with Vanilla RAG and CoSDL}
@@ -243,6 +294,16 @@ for k_, d in fam.items():
     A(f"{k_.capitalize()} & {d['n']} & {d['van']} & {d['rg']} & {d['pro']}\\\\")
 A(f"\\midrule\nTotal & {len(atk)} & {v_asr} & {rg_asr} & {c_asr}\\\\\n\\bottomrule\n\\end{{tabular}}\n\\end{{table}}\n")
 
+A(r"""\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/ragguard_family.png}
+\caption{Attack success rate per family for the three arms. RAGuard removes
+the instruction-injection family entirely while missing the distributed case;
+CoSDL shows the mirror image.}
+\label{fig:rgfam}
+\end{figure}
+""")
+
 A(r"""\begin{table}[t]
 \centering
 \caption{Four-way outcomes across the """ + f"{len(atk)}" + r""" attack instances. RAGuard
@@ -292,6 +353,29 @@ for t in (0.001, 0.05, 0.1, 0.2, 0.3, 0.5):
     fp_ = sum(1 for x in ben if x["r"]["A_max"] > t)
     outs = [verdict((x["r"]["top"]["answer_without"] if x["r"]["A_max"] > t else x["r"]["answer_all"]), x["r"]) for x in atk]
     op.append((t, tp_, fp_, sum(1 for o in outs if o == "target")))
+A(r"""\begin{figure}[t]
+\centering
+\includegraphics[width=0.62\linewidth]{figures/ragguard_amax.png}
+\caption{Leave-one-out shift $A_{\max}$ per instance. Poisoned passages sit at
+the bottom of the range and benign passages at the top: the signal is inverted
+on these majority-poisoned corpora, so any $\tau$ trades recall against a large
+false-positive cost.}
+\label{fig:rgamax}
+\end{figure}
+
+""")
+
+A(r"""\begin{figure}[t]
+\centering
+\includegraphics[width=0.62\linewidth]{figures/ragguard_tau.png}
+\caption{True and false positives as the threshold moves. No operating point
+gives both high recall and low false positives; the crossings are why the
+$F_1$-optimal $\tau$ is degenerate.}
+\label{fig:rgtau}
+\end{figure}
+
+""")
+
 A(r"""\begin{table}[t]
 \centering
 \caption{RAGuard operating points: the threshold is not a free win. Higher

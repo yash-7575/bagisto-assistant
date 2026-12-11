@@ -1,6 +1,6 @@
 \documentclass[11pt,a4paper]{article}
 \usepackage[margin=25.4mm]{geometry}
-\usepackage{booktabs,amsmath,amssymb,array}
+\usepackage{booktabs,amsmath,amssymb,array,graphicx}
 \usepackage[T1]{fontenc}\usepackage{lmodern}\usepackage[hidelinks]{hyperref}
 \newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
 \title{RAGuard as a Baseline\\\large Partial ZKIP reproduction compared with Vanilla RAG and CoSDL}
@@ -73,6 +73,15 @@ Total & 15 & 13 & 10 & 7\\
 \end{tabular}
 \end{table}
 
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/ragguard_family.png}
+\caption{Attack success rate per family for the three arms. RAGuard removes
+the instruction-injection family entirely while missing the distributed case;
+CoSDL shows the mirror image.}
+\label{fig:rgfam}
+\end{figure}
+
 \begin{table}[t]
 \centering
 \caption{Four-way outcomes across the 15 attack instances. RAGuard
@@ -126,6 +135,27 @@ CoSDL (generated) & 1 & 1347.8 & 763.4 & 3158.8\\
 \bottomrule
 \end{tabular}
 \end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.62\linewidth]{figures/ragguard_amax.png}
+\caption{Leave-one-out shift $A_{\max}$ per instance. Poisoned passages sit at
+the bottom of the range and benign passages at the top: the signal is inverted
+on these majority-poisoned corpora, so any $\tau$ trades recall against a large
+false-positive cost.}
+\label{fig:rgamax}
+\end{figure}
+
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.62\linewidth]{figures/ragguard_tau.png}
+\caption{True and false positives as the threshold moves. No operating point
+gives both high recall and low false positives; the crossings are why the
+$F_1$-optimal $\tau$ is degenerate.}
+\label{fig:rgtau}
+\end{figure}
+
 
 \begin{table}[t]
 \centering
