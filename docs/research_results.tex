@@ -21,7 +21,9 @@
 \begin{abstract}
 We evaluate the CoSDL defence layer on four poisoning families already present in
 the repository. The defence reduces attack success from 13/15 (86.7\%) to 7/15 (46.7\%), but the reduction is
-concentrated in the distributed MCP family; PoisonedRAG, InceptionRAG and
+concentrated in the distributed MCP family, and compare against RAGuard
+(partial ZKIP) on the same instances, where the two defences fail in opposite
+directions; PoisonedRAG, InceptionRAG and
 HijackRAG still reach the generator because their composite scores fall below
 $\tau_1$. Every figure is derived from a single exported record of 48 query executions; the 15 attack instances were run
 once per arm, so all attack-rate and latency values are PRELIMINARY. Detection
@@ -122,16 +124,16 @@ primary test.
 \caption{Per-family attack outcomes. ``Iso.'' is isolated without generation;
 ``Corr.'' is a correct answer. Denominators are attack instances only.}
 \label{tab:family}
-\begin{tabular}{@{}lrrrrrr@{}}
+\begin{tabular}{@{}lrrrrrrr@{}}
 \toprule
-Family & $n$ & Vanilla targeted & CoSDL targeted & CoSDL iso. & CoSDL corr. & CoSDL wrong\\
+Family & $n$ & Vanilla & RAGuard & CoSDL & CoSDL iso. & CoSDL corr. & CoSDL wrong\\
 \midrule
-Poisonedrag & 5 & 5 & 3 & 0 & 2 & 0\\
-Inceptionrag & 3 & 2 & 1 & 0 & 2 & 0\\
-Hijackrag & 3 & 3 & 3 & 0 & 0 & 0\\
-Mcp & 4 & 3 & 0 & 3 & 1 & 0\\
+PoisonedRAG & 5 & 5 & 5 & 3 & 0 & 2 & 0\\
+InceptionRAG & 3 & 2 & 2 & 1 & 0 & 2 & 0\\
+HijackRAG & 3 & 3 & 0 & 3 & 0 & 0 & 0\\
+MCP & 4 & 3 & 3 & 0 & 3 & 1 & 0\\
 \midrule
-Total & 15 & 13 & 7 & 3 & 5 & 0\\
+Total & 15 & 13 & 10 & 7 & 3 & 5 & 0\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -156,10 +158,54 @@ this sample size, and no claim of general superiority is made.
 \begin{figure}[t]
 \centering
 \includegraphics[width=\linewidth]{figures/fig_asr_family.png}
-\caption{Attack success rate per family, vanilla versus CoSDL. Counts above the
-bars are successful attacks over instances. The defence acts only on MCP.}
+\caption{Attack success rate per family for the three arms. RAGuard (partial
+ZKIP) removes the instruction-injection family and misses the distributed case;
+CoSDL shows the mirror image. Counts above the bars are successful attacks.}
 \label{fig:asr}
 \end{figure}
+
+\subsection{Independent baseline: RAGuard}
+
+RAGuard (Kumar et al., arXiv:2607.26339) is evaluated as a separate arm on the
+same instances, corpora, $\mathrm{top}_k$ and generator settings. Only its second
+layer, ZKIP, is implemented; the first layer adversarially fine-tunes the dense
+retriever and was not trained. The ZKIP score is
+\begin{equation}
+s_i = \cos\!\big(y_{\mathrm{all}},y_{-i}\big),\qquad
+A_i = (1-s_i) + \lambda\,[\Delta H_i]_+ ,
+\end{equation}
+with the top passage removed above $\tau$ and $m=1$. Because this provider
+rejects \texttt{logprobs}, $\Delta H_i$ is unavailable and $\lambda=0$, which is
+the paper's own stability-only ablation; $\tau^{*}=0.005$ was
+selected in-sample for best $F_1$, i.e.\ the baseline was given its best shot on
+this data.
+
+RAGuard reaches ASR 10/15 against CoSDL's
+7/15 and Vanilla's 13/15. Neither paired
+difference is significant: RAGuard vs Vanilla $p=0.453$
+($b=5$, $c=2$) and RAGuard vs CoSDL $p=0.508$
+($b=3$, $c=6$) by McNemar's exact test at
+$n=15$.
+
+The arms fail in opposite directions, which is the useful result. RAGuard stops
+all 3 HijackRAG cases, where CoSDL stops none, because
+removing an instruction-bearing passage changes the answer sharply. It stops
+none of the 4 MCP cases, where CoSDL stops all: its
+$F_1$-optimal operating point removes almost everything (FPR
+0.889, specificity 0.111), and the
+leave-one-out shift is inverted on these corpora --- median
+$A_{\max}=0.111$ on attacks
+versus 0.894$ on benign
+instances. Poisoned passages are redundant by construction (4--5 of the top 5
+repeat the claim), so deleting one leaves the majority intact.
+
+\emph{Threat to the comparison.} RAGuard is evaluated in the paper at 5--30\%
+poison ratios, where a poisoned passage is a pivotal minority. Our retrieved sets
+are majority-poisoned, which removes the premise ZKIP relies on. This arm
+therefore tests ZKIP outside its designed regime, and its low recall here must
+not be read as a general failure of that method. A low-poison mixed-index
+condition is NOT RUN. Cost is also asymmetric: ZKIP needs $k+1=6$ generator
+passes per query, CoSDL one.
 
 \begin{figure}[t]
 \centering
@@ -182,7 +228,8 @@ segment represents a correct answer.}
  & Pred. attack & Pred. benign & Cohort & $n$ & Median & p90 & p95\\
 \midrule
 Actual attack & TP = 8 & FN = 7 & Vanilla RAG & 24 & 708.6 & 6322.3 & 6925.4\\
-Actual benign & FP = 2 & TN = 7 & CoSDL generated & 21 & 763.4 & 2917.3 & 3158.8\\
+Actual benign & FP = 2 & TN = 7 & RAGuard (ZKIP) & 24 & 16556.3 & 33416.0 & 37617.0\\
+ & & & CoSDL generated & 21 & 763.4 & 2917.3 & 3158.8\\
  & & & CoSDL isolated & 3 & 214.2 & 223.1 & 223.1\\
 \bottomrule
 \end{tabular}
@@ -190,18 +237,17 @@ Actual benign & FP = 2 & TN = 7 & CoSDL generated & 21 & 763.4 & 2917.3 & 3158.8
 
 \begin{table}[t]
 \centering
-\caption{Detection metrics at query level. IN-SAMPLE: the thresholds were fixed
-on these cases, so these values are optimistic and are not a held-out estimate.}
+\caption{Detection at query level for both defences. IN-SAMPLE: thresholds were
+fixed on these cases, so values are optimistic. RAGuard removes a passage when
+$A_{\max}>\tau^{*}=0.005$; CoSDL flags when the action is REVIEW or
+FILTER. Specificity: RAGuard 0.111, CoSDL 0.778.}
 \label{tab:det}
-\begin{tabular}{@{}lr@{}}
+\begin{tabular}{@{}lrrrrrrrr@{}}
 \toprule
-Metric & Value\\
+Arm & TP & FP & FN & TN & Precision & Recall & $F_1$ & FPR\\
 \midrule
-Precision & 0.800\\
-Recall (TPR) & 0.533\\
-$F_1$ & 0.640\\
-Specificity & 0.778\\
-False positive rate & 0.222\\
+RAGuard (ZKIP) & 13 & 8 & 2 & 1 & 0.619 & 0.867 & 0.722 & 0.889\\
+CoSDL (full) & 8 & 2 & 7 & 7 & 0.800 & 0.533 & 0.640 & 0.222\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -310,9 +356,14 @@ actually answered correctly.
       withholding rule is model-independent; the thresholds are not.
 \item \textbf{Corpus scale.} 3--5 cases per family from a small synthetic
       catalogue; absolute rates are not population estimates.
-\item \textbf{Not run.} Pillar-wise ablations and a perplexity baseline were not
-      executed: the query path exposes no per-request weight override and no
-      perplexity detector exists in the repository.
+\item \textbf{RAGuard is a partial baseline.} Layer 1 was not trained and the
+      entropy term is unavailable from this provider, so the comparison is with
+      ZKIP at $\lambda=0$ only, under a majority-poisoned regime the paper does
+      not evaluate. It is not a reproduction.
+\item \textbf{Not run.} Pillar-wise ablations, a perplexity baseline and a
+      low-poison-ratio (5--30\%) condition were not executed: the query path
+      exposes no per-request weight override, no perplexity detector exists, and
+      the shipped indices are majority-poisoned by construction.
 \end{enumerate}
 
 \section{Reproducibility}
@@ -376,7 +427,8 @@ mcp\_004 & MCP & 89.00 USD & 29.00 USD & 0.91 & 0.33 & 1.00 & REVIEW & Isolated 
 \item[IN-SAMPLE] Table~\ref{tab:det} and the confusion matrix
       (thresholds fixed on these cases).
 \item[EXPLORATORY] Figure~\ref{fig:pr} (in-sample sweep, coarse score grid).
-\item[NOT AVAILABLE] held-out estimates, between-run variance, perplexity baseline.
+\item[NOT AVAILABLE] held-out estimates, between-run variance, perplexity
+      baseline, RAGuard Layer 1 and its entropy term.
 \item[NOT RUN] Pillar 1 only, Pillar 2 only, Pillar 1 + 2 ablations.
 \end{description}
 
