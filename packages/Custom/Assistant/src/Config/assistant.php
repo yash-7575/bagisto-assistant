@@ -29,6 +29,10 @@ return [
         'clean_index' => env('ASSISTANT_RAG_CLEAN_INDEX', 'clean'),
 
         'poisoned_index' => env('ASSISTANT_RAG_POISONED_INDEX', 'poisoned_poisonedrag'),
+
+        'inception_index' => env('ASSISTANT_RAG_INCEPTION_INDEX', 'poisoned_inceptionrag'),
+
+        'hijack_index' => env('ASSISTANT_RAG_HIJACK_INDEX', 'poisoned_hijackrag'),
     ],
 
     /**

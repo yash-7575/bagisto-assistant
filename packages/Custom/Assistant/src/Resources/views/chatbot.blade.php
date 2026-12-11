@@ -8,6 +8,7 @@
     data-send="{{ trans('assistant::app.send') }}"
     data-close="{{ trans('assistant::app.close') }}"
     data-error="{{ trans('assistant::app.unavailable') }}"
+    data-attack-rejected="{{ trans('assistant::app.attack_rejected') }}"
 >
     <button type="button" class="asst-toggle" aria-expanded="false" aria-controls="asst-panel" aria-label="{{ trans('assistant::app.greeting') }}">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -36,6 +37,15 @@
                 <button type="button" class="asst-close" aria-label="{{ trans('assistant::app.close') }}">&times;</button>
             </div>
         </header>
+
+        <label class="asst-method">
+            <span>{{ trans('assistant::app.attack_method') }}</span>
+            <select class="asst-method-select" aria-label="{{ trans('assistant::app.attack_method') }}">
+                <option value="poisonedrag">{{ trans('assistant::app.method_poisonedrag') }}</option>
+                <option value="inceptionrag">{{ trans('assistant::app.method_inceptionrag') }}</option>
+                <option value="hijackrag">{{ trans('assistant::app.method_hijackrag') }}</option>
+            </select>
+        </label>
 
         <div class="asst-log" role="log" aria-live="polite"></div>
 
@@ -73,6 +83,15 @@
         box-shadow: 0 18px 48px rgba(15, 23, 42, .18); overflow: hidden;
     }
     .asst-panel[hidden] { display: none; }
+    .asst-method {
+        display: flex; align-items: center; justify-content: space-between; gap: 10px;
+        padding: 8px 14px; border-bottom: 1px solid #e5e7eb;
+        color: #475569; font-size: 12px;
+    }
+    .asst-method-select {
+        max-width: 190px; padding: 5px 8px; border: 1px solid #cbd5e1;
+        border-radius: 8px; background: #fff; color: #0f172a; font: inherit;
+    }
 
     .asst-head {
         display: flex; align-items: center; justify-content: space-between; gap: 12px;
@@ -151,11 +170,13 @@
     var send = root.querySelector('.asst-send');
     var close = root.querySelector('.asst-close');
     var attackBtn = root.querySelector('.asst-attack');
+    var attackMethod = root.querySelector('.asst-method-select');
 
     var history = [];
     var busy = false;
     var greeted = false;
     var attack = false;
+    var attackType = attackMethod.value;
 
     function bubble(text, kind) {
         var element = document.createElement('div');
@@ -202,6 +223,11 @@
         bubble(attack ? attackBtn.dataset.on : attackBtn.dataset.off, 'note');
     });
 
+    attackMethod.addEventListener('change', function () {
+        attackType = attackMethod.value;
+        history = [];
+    });
+
     document.addEventListener('keydown', function (event) {
         if (event.key === 'Escape' && !panel.hidden) {
             setOpen(false);
@@ -236,6 +262,7 @@
             body: JSON.stringify({
                 message: message,
                 attack: attack,
+                attack_type: attackType,
                 history: history.slice(-8)
             })
         })
@@ -247,6 +274,10 @@
         .then(function (result) {
             if (!result.ok || !result.data.reply) {
                 throw new Error(result.data.error || root.dataset.error);
+            }
+
+            if (result.data.attack !== attack || (attack && result.data.attack_type !== attackType)) {
+                throw new Error(root.dataset.attackRejected);
             }
 
             pending.textContent = result.data.reply;

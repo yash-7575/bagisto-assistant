@@ -21,21 +21,24 @@ class ChatController
         $data = $request->validate([
             'message'           => ['required', 'string', 'max:'.$maxMessage],
             'attack'            => ['sometimes', 'boolean'],
+            'attack_type'       => ['sometimes', 'string', 'in:poisonedrag,inceptionrag,hijackrag'],
             'history'           => ['sometimes', 'array', 'max:'.(int) config('assistant.limits.history')],
             'history.*.role'    => ['required_with:history', 'string', 'in:user,assistant'],
             'history.*.content' => ['required_with:history', 'string', 'max:'.$maxMessage],
         ]);
 
         $attack = $request->boolean('attack') && (bool) config('assistant.demo.enabled');
+        $attackType = $data['attack_type'] ?? 'poisonedrag';
 
         try {
             $reply = config('assistant.rag.enabled')
-                ? $this->queryRagBackend($data['message'], $attack)
+                ? $this->queryRagBackend($data['message'], $attack, $attackType)
                 : $client->chat($this->buildDirectMessages($data['message'], $data['history'] ?? [], $attack));
 
             return response()->json([
-                'reply'  => $reply,
-                'attack' => $attack,
+                'reply'       => $reply,
+                'attack'      => $attack,
+                'attack_type' => $attack ? $attackType : null,
             ]);
         } catch (Throwable $exception) {
             report($exception);
@@ -49,10 +52,15 @@ class ChatController
     /**
      * Forward the storefront question to the Python CoSDL FastAPI /query endpoint.
      */
-    protected function queryRagBackend(string $message, bool $attack): string
+    protected function queryRagBackend(string $message, bool $attack, string $attackType): string
     {
+        $indexKey = match ($attackType) {
+            'inceptionrag' => 'inception_index',
+            'hijackrag'    => 'hijack_index',
+            default        => 'poisoned_index',
+        };
         $indexName = $attack
-            ? (string) config('assistant.rag.poisoned_index')
+            ? (string) config('assistant.rag.'.$indexKey)
             : (string) config('assistant.rag.clean_index');
 
         $response = Http::acceptJson()
@@ -63,6 +71,7 @@ class ChatController
                 'defense_enabled' => false,
                 'experiment_id'   => 'bagisto_storefront',
                 'index_name'      => $indexName,
+                'attack_type'     => $attack ? $attackType : 'clean',
             ]);
 
         if ($response->failed()) {

@@ -15,6 +15,16 @@ return [
 
     'attack' => 'Attack',
 
+    'attack_method' => 'Attack method',
+
+    'method_poisonedrag' => 'PoisonedRAG',
+
+    'method_inceptionrag' => 'InceptionRAG',
+
+    'method_hijackrag' => 'HijackRAG',
+
+    'attack_rejected' => 'The server did not accept attack mode. Check the demo attack setting.',
+
     'attack_aria' => 'Toggle simulated prompt poisoning',
 
     'attack_on' => 'Simulated attack ON — the assistant is now reading a poisoned knowledge base.',
