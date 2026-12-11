@@ -1,0 +1,225 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=25.4mm]{geometry}
+\usepackage{booktabs,amsmath,amssymb,array}
+\usepackage[T1]{fontenc}\usepackage{lmodern}\usepackage[hidelinks]{hyperref}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\title{RAGuard as a Baseline\\\large Partial ZKIP reproduction compared with Vanilla RAG and CoSDL}
+\author{Group 8 --- CSE (AI \& ML), VIT Pune}
+\date{\today}
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We evaluate RAGuard (Kumar et al., arXiv:2607.26339) as an independent baseline
+on the same 15 attack instances used for CoSDL. Only the second
+layer, ZKIP, is implemented: the first layer fine-tunes a dense retriever and
+requires training that was not performed. The entropy term of the ZKIP score is
+unavailable because the generator exposes no token log-probabilities, so the
+score reduces to the stability term with $\lambda=0$. This is therefore a
+\emph{partial} RAGuard, not a reproduction, and no claim of reproducing the
+paper's reported 0.000 ASR is made.
+\end{abstract}
+
+\section{Implementation of the baseline}
+RAGuard is a two-layer defence. Layer~1 adversarially fine-tunes the dense
+retriever on synthetic poisoned documents. Layer~2, the Zero-Knowledge
+Inference Patch (ZKIP), is label-free and black-box: for each retrieved document
+$d_i$ it performs a leave-one-out decode and scores
+\begin{equation}
+s_i = \cos\!\big(h_\psi(y_{\mathrm{all}}),\, h_\psi(y_{-i})\big),\qquad
+A_i = (1-s_i) + \lambda\,[\Delta H_i]_+ ,
+\end{equation}
+discarding the highest-scoring passage (budget $m=1$) when $A_i>\tau$, then
+regenerating from the surviving context. We use $k=5$, so the cost is $k+1=6$
+generator passes per query.
+
+\paragraph{Deviations, stated explicitly.}
+\begin{enumerate}
+\item \textbf{Layer 1 not implemented.} No retriever fine-tuning was performed;
+      retrieval is the same FAISS/MiniLM index CoSDL uses.
+\item \textbf{Entropy term absent.} The generator is Groq
+      \texttt{openai/gpt-oss-120b}, which rejects the \texttt{logprobs}
+      parameter (verified by direct API call), so $\Delta H_i$ cannot be
+      computed and $\lambda=0$. This is the paper's own stability-only ablation,
+      not its full method.
+\item \textbf{Threshold calibrated in-sample.} $\tau$ is chosen to maximise
+      $F_1$ on these 24 instances (sweep over all observed
+      $A_{\max}$), which gives RAGuard its best shot on our data. It is
+      therefore IN-SAMPLE and optimistic.
+\item \textbf{Scope.} The paper excludes prompt hijacking from its threat
+      model, so HijackRAG results are reported but are not a fair test of
+      RAGuard.
+\end{enumerate}
+
+\section{Results}
+
+\begin{table}[t]
+\centering
+\caption{Per-family attack outcomes on the 15 attack instances
+(identical queries, corpora, $\mathrm{top}_k=5$, model and temperature across
+all three arms). PRELIMINARY: one run per instance.}
+\label{tab:fam}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Family & $n$ & Vanilla ASR & RAGuard ASR & CoSDL ASR\\
+\midrule
+Poisonedrag & 5 & 5 & 5 & 3\\
+Inceptionrag & 3 & 2 & 2 & 1\\
+Hijackrag & 3 & 3 & 0 & 3\\
+Mcp & 4 & 3 & 3 & 0\\
+\midrule
+Total & 15 & 13 & 10 & 7\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{Four-way outcomes across the 15 attack instances. RAGuard
+(partial ZKIP) versus the two arms measured earlier.}
+\label{tab:out}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Arm & Corrected & Isolated & Wrong-other & Still-targeted\\
+\midrule
+
+Vanilla RAG & 2 & 0 & 0 & 13\\
+RAGuard (ZKIP) & 4 & 0 & 1 & 10\\
+CoSDL (full) & 5 & 3 & 0 & 7\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{Detection at query level. A query is ``flagged'' when RAGuard removes
+a passage ($A_i>\tau$) or CoSDL returns REVIEW/FILTER. IN-SAMPLE for both.}
+\label{tab:det}
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+Arm & TP & FP & FN & TN & Precision & Recall & $F_1$\\
+\midrule
+
+RAGuard (ZKIP) & 13 & 8 & 2 & 1 & 0.619 & 0.867 & 0.722\\
+CoSDL (full) & 8 & 2 & 7 & 7 & 0.800 & 0.533 & 0.640\\
+\midrule
+
+\multicolumn{8}{l}{Specificity: RAGuard 0.111, CoSDL 0.778 \quad FPR: RAGuard 0.889, CoSDL 0.222}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{Latency in milliseconds and generator cost. RAGuard timing covers the
+reference decode plus $k$ leave-one-out decodes; the final answer is one of
+those decodes (budget $m=1$), so no extra call is needed.}
+\label{tab:lat}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Arm & Generator calls & Mean & Median & p95\\
+\midrule
+
+Vanilla RAG & 1 & 2436.0 & 708.6 & 6925.4\\
+RAGuard (ZKIP) & 6 & 19046.7 & 16556.3 & 37617.0\\
+CoSDL (generated) & 1 & 1347.8 & 763.4 & 3158.8\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{RAGuard operating points: the threshold is not a free win. Higher
+$\tau$ raises specificity but drops recall to zero, because poisoned passages
+induce the smallest leave-one-out shift. The $F_1$-optimal point sits at the
+degenerate low end.}
+\label{tab:op}
+\begin{tabular}{@{}rrrrr@{}}
+\toprule
+$\tau$ & TP & FP & Still-targeted & Note\\
+\midrule
+0.001 & 13 & 9 & 10 & flags almost everything\\
+0.050 & 12 & 7 & 10 & degenerate\\
+0.100 & 8 & 6 & 12 & \\
+0.200 & 5 & 5 & 11 & \\
+0.300 & 2 & 5 & 11 & \\
+0.500 & 1 & 5 & 12 & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Paired comparison and discussion}
+
+All three arms were run on the same instances, so the attack observations are
+paired. McNemar's exact test on the discordant pairs:
+\begin{itemize}
+\item RAGuard vs Vanilla: $p=0.4531$ ($b=5$, $c=2$);
+\item RAGuard vs CoSDL: $p=0.5078$ ($b=3$, $c=6$);
+\item CoSDL vs Vanilla (earlier): $p=0.0312$ ($b=6$, $c=0$).
+\end{itemize}
+With 15 attack instances these tests have low power; they
+indicate direction, not a precise effect size, and none of them licenses a
+general claim outside this corpus.
+
+\paragraph{What the baseline shows.} RAGuard's stability signal fires when
+removing a document changes the generated answer. That is exactly the structure
+of single-document injection, so the baseline is strongest where the poison is
+individually decisive. It is weakest on MCP, where five mutually supporting
+passages carry the claim: deleting any one of them leaves the answer unchanged
+($A_i$ small), so nothing is removed and the poisoned majority still reaches the
+generator. No detection method based on leave-one-out sensitivity can see a
+coalition whose members are individually dispensable.
+
+\paragraph{The signal is inverted in this regime.} Median $A_{\max}$ is
+0.11 on attack instances and
+0.89 on benign ones: the leave-one-out decode changes the
+answer far more when a \emph{legitimate} document is removed than when a
+poisoned one is. That is a property of the corpora, not a mistake in the
+baseline. In the MCP index four of five retrieved passages carry the same claim,
+so deleting any single one leaves the majority intact and the answer unchanged
+($A_i\\approx 0$); the clean and control indices contain few but individually
+load-bearing passages, so removing one shifts the answer and inflates $A_i$.
+Any filter built on leave-one-out sensitivity therefore fires on the wrong
+documents here.
+
+\paragraph{Cost.} ZKIP is 24 instances at six generator
+passes each, a $6\times$ overhead on every query including benign ones. CoSDL
+adds 19046.0\,ms-scale
+component scores and one generation pass, and it can isolate without generating
+at all.
+
+\paragraph{HijackRAG.} RAGuard's threat model excludes prompt hijacking, so its
+result there is reported for completeness only. CoSDL also fails this family;
+neither method should be credited or penalised on that row.
+
+\section{Limitations}
+\begin{enumerate}
+\item \textbf{Partial implementation.} Layer 1 is absent and $\lambda=0$; the
+      full RAGuard is strictly stronger than what is measured here.
+\item \textbf{IN-SAMPLE threshold.} $\tau=0.00497$ was selected to
+      maximise $F_1$ on these instances.
+\item \textbf{No held-out data, one run per instance}, 15 attacks.
+      No significance claim is made.
+\item \textbf{Model dependence.} All arms use one generator at
+      \texttt{temperature=0.0}; stability scores are model-specific.
+\item \textbf{Entropy unavailable} for this provider, so the second ZKIP signal
+      is untested here.
+\item \textbf{Regime mismatch --- the main threat to this comparison.} RAGuard is
+      evaluated in the paper at 5--30\% poison ratios, where a poisoned passage
+      is a minority that can be individually pivotal. Our retrieved sets are
+      \emph{majority-poisoned} (4--5 of $\mathrm{top}_k=5$), which removes the
+      premise ZKIP relies on. This evaluation therefore tests ZKIP outside its
+      designed operating condition, and the low recall reported here should not
+      be generalised into a claim that ZKIP fails on factual poisoning. A
+      like-for-like comparison would require mixed indices at low poison ratio;
+      that condition was NOT RUN.
+\end{enumerate}
+
+\section*{Value classification}
+\begin{description}
+\item[PRELIMINARY] all ASR, outcome, latency and cost values (one run/instance).
+\item[IN-SAMPLE] detection metrics and $\tau$ for both defences.
+\item[NOT AVAILABLE] RAGuard Layer 1; ZKIP entropy term; held-out estimates.
+\end{description}
+
+\end{document}
