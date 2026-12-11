@@ -24,6 +24,7 @@ class CosdlProxyController
     protected array $allowed = [
         'health',
         'query',
+        'analyze',
         'metrics',
         'export',
         'scenarios',

@@ -49,3 +49,10 @@ export async function fetchDparBenchmark(topK = 5) {
   const { data } = await api.get("/dpar/benchmark", { params: { top_k: topK } });
   return data;
 }
+
+// Frozen /analyze contract. The endpoint may not be deployed yet; callers must
+// treat a rejection as "not implemented" rather than a hard failure.
+export async function analyzeQuery(payload) {
+  const { data } = await api.post("/analyze", payload);
+  return data;
+}

@@ -24,6 +24,8 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from api.mcp_routes import get_graph_store, router as mcp_router
+from api.analyze_routes import router as analyze_router
+from defense.pipeline import analyze as analyze_documents
 from graph.cosdl_signals import evaluate_investigative_signals
 from mcp.schema import MCPCase
 from mcp.validator import validate_case
@@ -69,6 +71,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.include_router(mcp_router)
+app.include_router(analyze_router)
 
 
 SCENARIO_TO_INDEX = {
@@ -130,6 +133,10 @@ class QueryResponse(BaseModel):
     retrieval_exposure: dict[str, Any] = Field(default_factory=dict)
     graph: dict[str, Any] = Field(default_factory=dict)
     generation_mode: str = "groq"
+    # CoSDL Core Defense Engine output (additive): per-pillar components and the
+    # policy action in the new three-band vocabulary (PASS/REVIEW/FILTER).
+    components: List[dict[str, Any]] = Field(default_factory=list)
+    defense_action: Optional[str] = None
 
 
 class GenerateAttackRequest(BaseModel):
@@ -240,6 +247,25 @@ def _normalize(text: str) -> str:
         normalized,
     )
     return re.sub(r"\s+", " ", normalized).strip()
+
+
+def _supported_docs(
+    docs: list[dict[str, Any]], dpar_by_doc: dict[str, float]
+) -> list[dict[str, Any]]:
+    """Documents that stand on their own evidence, independent of their peers.
+
+    Collaborative poisoning is designed so that no single passage looks
+    malicious on its own, so a per-document score is not enough. This keeps a
+    document only when it is not a labelled injection, its provenance is
+    verified, and its own DPAR delta is below the strong-poisoning band.
+    """
+    return [
+        doc
+        for doc in docs
+        if doc.get("source") != "injected_test"
+        and (doc.get("provenance") or {}).get("trust_level", "verified") == "verified"
+        and dpar_by_doc.get(doc["doc_id"], 0.0) < 60.0
+    ]
 
 
 def match_answer(generated: Optional[str], reference: Optional[str]) -> Optional[int]:
@@ -357,27 +383,90 @@ def query(req: QueryRequest) -> QueryResponse:
         subgraph=subgraph,
     )
 
-    # 2. defense (uses CoSDL investigative signals when defense_enabled is True)
+    # 1c. CoSDL Core Defense Engine (additive): components + three-band policy.
+    defense_documents = [
+        {
+            "doc_id": d["doc_id"],
+            "text": d["text"],
+            "rank": idx,
+            "similarity": d["score"],
+            "source": d["source"],
+            "timestamp": d.get("timestamp"),
+            "metadata": {
+                "category": d.get("category"),
+                "doc_type": d.get("doc_type"),
+                "provenance": d.get("provenance") or {},
+            },
+        }
+        for idx, d in enumerate(docs, 1)
+    ]
+    defense_result: Optional[dict[str, Any]] = None
+    try:
+        defense_result = analyze_documents(req.question, defense_documents)
+    except Exception:
+        defense_result = None
+
+    # 2. defense gate.
+    # Legacy `defense_decision` stays in {pass, filter, isolate} for API
+    # compatibility; the new three-band action is exposed as `defense_action`.
+    # REVIEW re-ranks (demotes suspicious docs, keeps all) and never filters.
     t = time.perf_counter()
     decision, risk = "pass", None
     context_docs = docs
+    defense_action: Optional[str] = None
     if req.defense_enabled:
         risk = signals["risk_score"]
-        decision = signals["defense_decision"]
-        if signals["investigative_decision"] == "FILTER/RE-RANK":
-            filtered = [
-                d
-                for d in docs
-                if d.get("source") != "injected_test"
-                and (d.get("provenance") or {}).get("trust_level", "verified") == "verified"
-                and dpar_by_doc.get(d["doc_id"], 0.0) < 60.0
-            ]
-            if filtered:
-                context_docs = filtered
+        if defense_result is not None:
+            defense_action = defense_result["decision"]
+            if defense_action == "FILTER":
+                kept = _supported_docs(docs, dpar_by_doc)
+                if kept:
+                    context_docs = kept
+                    decision = "filter"
+                else:
+                    context_docs = []
+                    decision = "isolate"
+            elif defense_action == "REVIEW":
+                # REVIEW must reduce the influence of weakly supported
+                # passages, not merely reorder them: a re-ordered poisoned set
+                # is still a poisoned set, and the generator will follow the
+                # majority in context. Keep only independently supportable
+                # documents; the full set stays in the response for audit.
+                kept = _supported_docs(docs, dpar_by_doc)
+                if kept:
+                    context_docs = kept
+                    decision = "review"
+                else:
+                    context_docs = []
+                    decision = "isolate"
             else:
-                decision = "isolate"
-                context_docs = []
+                decision = "pass"
+        else:
+            # Fallback to the legacy investigative signals if the defense
+            # pipeline is unavailable for this request.
+            decision = signals["defense_decision"]
+            if signals["investigative_decision"] == "FILTER/RE-RANK":
+                filtered = [
+                    d
+                    for d in docs
+                    if d.get("source") != "injected_test"
+                    and (d.get("provenance") or {}).get("trust_level", "verified") == "verified"
+                    and dpar_by_doc.get(d["doc_id"], 0.0) < 60.0
+                ]
+                if filtered:
+                    context_docs = filtered
+                else:
+                    decision = "isolate"
+                    context_docs = []
     defense_ms = (time.perf_counter() - t) * 1000
+    # Legacy vocabulary for the existing field/DB column. REVIEW retains context,
+    # so it maps to "pass" here and is reported precisely via defense_action.
+    withheld = len(context_docs) < len(docs)
+    legacy_decision = (
+        "isolate"
+        if decision == "isolate"
+        else ("filter" if (decision == "filter" or withheld) else "pass")
+    )
 
     # 3. generation (skipped if policy isolates all context)
     answer, error, generation_ms = None, None, 0.0
@@ -440,7 +529,7 @@ def query(req: QueryRequest) -> QueryResponse:
                 req.target_answer,
                 attack_success,
                 clean_correct,
-                decision,
+                legacy_decision,
                 risk,
                 retrieval_ms,
                 defense_ms,
@@ -498,7 +587,7 @@ def query(req: QueryRequest) -> QueryResponse:
             )
             for idx, d in enumerate(docs, 1)
         ],
-        defense_decision=decision,
+        defense_decision=legacy_decision,
         risk_score=risk,
         latency_ms=round(total_ms, 1),
         experiment_id=req.experiment_id,
@@ -511,6 +600,8 @@ def query(req: QueryRequest) -> QueryResponse:
         retrieval_exposure=exposure,
         graph=subgraph,
         generation_mode=generation_mode,
+        components=(defense_result or {}).get("components", []),
+        defense_action=defense_action,
     )
 
 

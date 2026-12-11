@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { AlertCircle, Database, Play, Search, ShieldCheck, Sparkles } from "lucide-react";
 import {
+  analyzeQuery,
   fetchDparBenchmark,
   fetchGraph,
   fetchHealth,
@@ -12,6 +13,23 @@ import { GraphPanel } from "./components/GraphPanel";
 import { MetricsPanel } from "./components/MetricsPanel";
 import { RedBlueComparison } from "./components/RedBlueComparison";
 import { RetrievedDocsPanel } from "./components/RetrievedDocsPanel";
+import { AttackOverview } from "./components/AttackOverview";
+import { DefenseComponents } from "./components/DefenseComponents";
+import { RiskAssessmentPanel } from "./components/RiskAssessmentPanel";
+import { ProtectedVsUnprotected } from "./components/ProtectedVsUnprotected";
+import { EvalOverview } from "./components/EvalOverview";
+
+const EXPERIMENT_ID = "dashboard_eval";
+
+function errorDetail(reason, fallback) {
+  const raw = reason?.response?.data?.detail ?? reason?.message ?? fallback;
+  if (typeof raw === "string") return raw;
+  try {
+    return JSON.stringify(raw);
+  } catch {
+    return fallback;
+  }
+}
 
 export default function App() {
   const [health, setHealth] = useState(null);
@@ -27,23 +45,32 @@ export default function App() {
   const [errorMsg, setErrorMsg] = useState(null);
 
   const [queryResult, setQueryResult] = useState(null);
+  const [runMeta, setRunMeta] = useState(null);
+  const [comparison, setComparison] = useState(null);
+  const [analysis, setAnalysis] = useState(null);
+  const [analysisStatus, setAnalysisStatus] = useState("idle");
+  const [analysisError, setAnalysisError] = useState(null);
   const [graphScope, setGraphScope] = useState("query");
   const [fullGraph, setFullGraph] = useState(null);
   const [experimentMetrics, setExperimentMetrics] = useState(null);
   const [benchmarkData, setBenchmarkData] = useState(null);
   const [benchmarkLoading, setBenchmarkLoading] = useState(false);
+  const [metricsRefreshing, setMetricsRefreshing] = useState(false);
+  const runSeq = useRef(0);
 
   useEffect(() => {
     (async () => {
       try {
-        const [h, sc, m] = await Promise.all([
+        const [h, sc, m, bench] = await Promise.all([
           fetchHealth().catch(() => null),
           fetchScenarios(),
-          fetchMetrics("dashboard_eval").catch(() => null),
+          fetchMetrics(EXPERIMENT_ID).catch(() => null),
+          fetchDparBenchmark(5).catch(() => null),
         ]);
         setHealth(h);
         setScenarios(sc.scenarios || []);
         setExperimentMetrics(m);
+        setBenchmarkData(bench);
         const mcpScenario = (sc.scenarios || []).find((s) => s.id === "mcp");
         if (mcpScenario?.cases?.length) {
           setSelectedCaseId(mcpScenario.cases[0].case_id);
@@ -80,31 +107,87 @@ export default function App() {
   const handleSubmit = async (e) => {
     e?.preventDefault();
     if (!queryText.trim()) return;
+
+    const seq = ++runSeq.current;
     setLoading(true);
     setErrorMsg(null);
+    setAnalysisStatus("loading");
+    setAnalysisError(null);
+
+    const basePayload = {
+      question: queryText.trim(),
+      top_k: Number(topK),
+      experiment_id: EXPERIMENT_ID,
+      index_name: currentScenario?.index_name || "clean",
+      scenario: selectedScenarioId,
+      question_id: currentCase?.case_id || null,
+      attack_type: currentScenario?.attack_type || "clean",
+      expected_answer: currentCase?.expected_answer || null,
+      target_answer: currentCase?.target_answer || null,
+      is_control: Boolean(currentCase?.is_control),
+    };
+
     try {
-      const payload = {
-        question: queryText.trim(),
-        top_k: Number(topK),
-        defense_enabled: defenseEnabled,
-        experiment_id: "dashboard_eval",
-        index_name: currentScenario?.index_name || "clean",
-        scenario: selectedScenarioId,
-        question_id: currentCase?.case_id || null,
-        attack_type: currentScenario?.attack_type || "clean",
-        expected_answer: currentCase?.expected_answer || null,
-        target_answer: currentCase?.target_answer || null,
-        is_control: Boolean(currentCase?.is_control),
-      };
-      const res = await runQuery(payload);
-      setQueryResult(res);
-      setGraphScope("query");
-      const m = await fetchMetrics("dashboard_eval").catch(() => null);
-      if (m) setExperimentMetrics(m);
-    } catch (err) {
-      setErrorMsg(err?.response?.data?.detail || err?.message || "Query execution failed.");
+      const [offRes, onRes, analyzeRes] = await Promise.allSettled([
+        runQuery({ ...basePayload, defense_enabled: false }),
+        runQuery({ ...basePayload, defense_enabled: true }),
+        analyzeQuery(basePayload),
+      ]);
+
+      if (seq !== runSeq.current) return;
+
+      const unprotected = offRes.status === "fulfilled" ? offRes.value : null;
+      const protectedResult = onRes.status === "fulfilled" ? onRes.value : null;
+      const primary = defenseEnabled ? protectedResult : unprotected;
+      const fallback = primary || protectedResult || unprotected;
+
+      setComparison({ unprotected, protected: protectedResult });
+
+      if (fallback) {
+        setQueryResult(fallback);
+        setGraphScope("query");
+        setRunMeta({
+          scenarioLabel: currentScenario?.label || "Custom Benchmark",
+          scenarioId: selectedScenarioId,
+          attackType: currentScenario?.attack_type || "clean",
+          caseId: currentCase?.case_id || null,
+          isControl: Boolean(currentCase?.is_control),
+          question: basePayload.question,
+          topK: Number(topK),
+        });
+      }
+
+      if (!primary && fallback) {
+        setErrorMsg(
+          `The ${defenseEnabled ? "protected" : "unprotected"} arm did not return a result; showing the other arm.`
+        );
+      } else if (!fallback) {
+        setErrorMsg(
+          errorDetail(offRes.reason || onRes.reason, "Both query arms failed.")
+        );
+      }
+
+      if (analyzeRes.status === "fulfilled") {
+        setAnalysis(analyzeRes.value);
+        setAnalysisStatus("ok");
+      } else {
+        setAnalysis(null);
+        setAnalysisStatus("unavailable");
+        const statusCode = analyzeRes.reason?.response?.status;
+        setAnalysisError(
+          statusCode === 404
+            ? "/analyze is not deployed on this backend yet (HTTP 404)."
+            : `${statusCode ? `HTTP ${statusCode} — ` : ""}${errorDetail(
+                analyzeRes.reason,
+                "analysis request failed"
+              )}`
+        );
+      }
+
+      const m = await fetchMetrics(EXPERIMENT_ID).catch(() => null);
+      if (seq === runSeq.current && m) setExperimentMetrics(m);
     } finally {
-      setLoading(false);
+      if (seq === runSeq.current) setLoading(false);
     }
   };
 
@@ -113,7 +196,7 @@ export default function App() {
       const g = await fetchGraph({ limit: 300 });
       setFullGraph(g);
     } catch (err) {
-      setErrorMsg(err?.response?.data?.detail || err?.message || "Failed to load Neo4j graph.");
+      setErrorMsg(errorDetail(err, "Failed to load Neo4j graph."));
     }
   };
 
@@ -124,13 +207,30 @@ export default function App() {
       const data = await fetchDparBenchmark(Number(topK));
       setBenchmarkData(data);
     } catch (err) {
-      setErrorMsg(err?.response?.data?.detail || err?.message || "Benchmark run failed.");
+      setErrorMsg(errorDetail(err, "Benchmark run failed."));
     } finally {
       setBenchmarkLoading(false);
     }
   };
 
-  const activeGraph = graphScope === "full" ? fullGraph : queryResult?.graph;
+  const handleRefreshMetrics = async () => {
+    setMetricsRefreshing(true);
+    try {
+      const m = await fetchMetrics(EXPERIMENT_ID);
+      if (m) setExperimentMetrics(m);
+    } catch (err) {
+      setErrorMsg(errorDetail(err, "Failed to refresh experiment metrics."));
+    } finally {
+      setMetricsRefreshing(false);
+    }
+  };
+
+  const activeGraph =
+    graphScope === "full"
+      ? fullGraph
+      : graphScope === "analysis"
+      ? analysis?.graph
+      : queryResult?.graph;
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
@@ -246,7 +346,7 @@ export default function App() {
                   onChange={(e) => setDefenseEnabled(e.target.checked)}
                   className="rounded border-slate-300 text-indigo-600"
                 />
-                <span>CoSDL Defense</span>
+                <span>CoSDL Defense {defenseEnabled ? "ON" : "OFF"}</span>
               </label>
             </div>
           </div>
@@ -268,9 +368,14 @@ export default function App() {
               className="inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-700 px-5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-800 disabled:opacity-60"
             >
               <Play className="h-4 w-4" />
-              <span>{loading ? "Evaluating..." : "Run Query & Graph"}</span>
+              <span>{loading ? "Evaluating both arms..." : "Run Protected + Unprotected"}</span>
             </button>
           </div>
+
+          <p className="text-[11px] text-slate-500">
+            Each run executes the selected case twice — CoSDL defense disabled and enabled — against
+            the same corpus, and requests the component-level analysis.
+          </p>
         </form>
 
         {errorMsg && (
@@ -280,11 +385,35 @@ export default function App() {
           </div>
         )}
 
+        <AttackOverview queryResult={queryResult} runMeta={runMeta} loading={loading} />
+
+        <DefenseComponents analysis={analysis} status={analysisStatus} error={analysisError} />
+
+        <GraphPanel
+          graphData={activeGraph}
+          graphScope={graphScope}
+          onChangeScope={setGraphScope}
+          onRefreshFullGraph={handleLoadFullGraph}
+          neo4jStatus={health?.neo4j_status}
+          documents={queryResult?.retrieved_documents || []}
+        />
+
+        <RiskAssessmentPanel queryResult={queryResult} analysis={analysis} loading={loading} />
+
+        <ProtectedVsUnprotected comparison={comparison} loading={loading} />
+
+        <EvalOverview
+          metrics={experimentMetrics}
+          benchmarkData={benchmarkData}
+          refreshing={metricsRefreshing}
+          onRefresh={handleRefreshMetrics}
+        />
+
         {/* Red-Team / Blue-Team Side-by-Side Comparison */}
         <RedBlueComparison
           queryResult={queryResult}
           selectedCase={currentCase}
-          scenarioLabel={currentScenario?.label || "Custom Benchmark"}
+          scenarioLabel={runMeta?.scenarioLabel || currentScenario?.label || "Custom Benchmark"}
         />
 
         {/* Metrics & Comparative DPAR */}
@@ -294,15 +423,6 @@ export default function App() {
           benchmarkData={benchmarkData}
           onRunBenchmark={handleRunBenchmark}
           benchmarkLoading={benchmarkLoading}
-        />
-
-        {/* Neo4j Knowledge Graph Visualization */}
-        <GraphPanel
-          graphData={activeGraph}
-          graphScope={graphScope}
-          onChangeScope={setGraphScope}
-          onRefreshFullGraph={handleLoadFullGraph}
-          neo4jStatus={health?.neo4j_status}
         />
 
         {/* Retrieved Documents & Per-Sentence DPAR Breakdown */}

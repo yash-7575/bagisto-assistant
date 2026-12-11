@@ -26,6 +26,11 @@ const DECISION_STYLES = {
     Icon: ShieldAlert,
     label: "FILTER / RE-RANK",
   },
+  FILTER: {
+    cls: "bg-rose-50 text-rose-900 border-rose-300",
+    Icon: ShieldAlert,
+    label: "FILTER",
+  },
 };
 
 export function DecisionBadge({ decision }) {

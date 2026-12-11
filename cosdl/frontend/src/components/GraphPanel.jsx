@@ -1,33 +1,22 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import ForceGraph2D from "react-force-graph-2d";
-import { Filter, Info, Maximize2, Network, RefreshCw } from "lucide-react";
-import { EvidenceStatusBadge } from "./DecisionBadge";
-
-const NODE_COLORS = {
-  Document: "#1d4ed8", // blue-700
-  Product: "#0f766e",  // teal-700
-  Entity: "#4338ca",   // indigo-700
-  Claim_supported: "#0d9488",
-  Claim_unsupported: "#d97706",
-  Claim_contradictory: "#be123c",
-  Claim_unknown: "#475569",
-};
-
-const EDGE_COLORS = {
-  CONTRADICTS: "#be123c",
-  SUPPORTS: "#0d9488",
-  RETRIEVED_WITH: "#64748b",
-  ASSERTS: "#d97706",
-  MENTIONS: "#3b82f6",
-  ABOUT: "#6366f1",
-};
-
-function getNodeColor(node) {
-  if (node.node_type === "Claim") {
-    return NODE_COLORS[`Claim_${node.evidence_status || "unknown"}`] || NODE_COLORS.Claim_unknown;
-  }
-  return NODE_COLORS[node.node_type] || "#475569";
-}
+import { Filter, Maximize2, Network, RefreshCw } from "lucide-react";
+import { GraphInspector } from "./GraphInspector";
+import { NOT_AVAILABLE } from "../lib/cosdl";
+import {
+  EDGE_COLORS,
+  NODE_COLORS,
+  canonEdgeType,
+  edgeColor,
+  edgeDash,
+  edgeIsUnsupported,
+  edgeTypeKeys,
+  endpointId,
+  endpointNode,
+  getNodeColor,
+  nodeTypeKeys,
+  nodeTypeOf,
+} from "../lib/graph";
 
 export function GraphPanel({
   graphData,
@@ -35,16 +24,19 @@ export function GraphPanel({
   onChangeScope,
   onRefreshFullGraph,
   neo4jStatus,
+  documents = [],
 }) {
   const containerRef = useRef(null);
   const fgRef = useRef(null);
-  const [dimensions, setDimensions] = useState({ width: 700, height: 420 });
+  const [dimensions, setDimensions] = useState({ width: 700, height: 430 });
   const [selectedNode, setSelectedNode] = useState(null);
+  const [selectedLink, setSelectedLink] = useState(null);
   const [enabledNodeTypes, setEnabledNodeTypes] = useState({
     Document: true,
     Product: true,
     Entity: true,
     Claim: true,
+    Other: true,
   });
   const [enabledEdgeTypes, setEnabledEdgeTypes] = useState({
     MENTIONS: true,
@@ -72,25 +64,73 @@ export function GraphPanel({
     const rawNodes = graphData?.nodes || [];
     const rawLinks = graphData?.links || [];
     const nodes = rawNodes
-      .filter((n) => enabledNodeTypes[n.node_type] !== false)
+      .filter((n) => enabledNodeTypes[nodeTypeOf(n)] !== false)
       .map((n) => ({ ...n }));
+
+    // Seed a deterministic radial layout so the first paint is readable even if
+    // the physics loop has not ticked yet; the simulation refines from here.
+    const seedRadius = Math.min(220, 40 + nodes.length * 9);
+    nodes.forEach((node, index) => {
+      if (typeof node.x === "number" && typeof node.y === "number") return;
+      const angle = (2 * Math.PI * index) / Math.max(nodes.length, 1);
+      const radius = seedRadius * (0.55 + 0.45 * ((index % 5) / 4));
+      node.x = radius * Math.cos(angle);
+      node.y = radius * Math.sin(angle);
+    });
     const nodeIdSet = new Set(nodes.map((n) => n.id));
     const links = rawLinks
       .filter((l) => {
-        const sid = typeof l.source === "object" ? l.source.id : l.source;
-        const tid = typeof l.target === "object" ? l.target.id : l.target;
-        return nodeIdSet.has(sid) && nodeIdSet.has(tid) && enabledEdgeTypes[l.type] !== false;
+        const sid = endpointId(l.source);
+        const tid = endpointId(l.target);
+        return (
+          nodeIdSet.has(sid) &&
+          nodeIdSet.has(tid) &&
+          enabledEdgeTypes[canonEdgeType(l.type)] !== false
+        );
       })
       .map((l) => ({
         ...l,
-        source: typeof l.source === "object" ? l.source.id : l.source,
-        target: typeof l.target === "object" ? l.target.id : l.target,
+        type: canonEdgeType(l.type),
+        source: endpointId(l.source),
+        target: endpointId(l.target),
       }));
     return { nodes, links };
   }, [graphData, enabledNodeTypes, enabledEdgeTypes]);
 
+  const nodesById = useMemo(() => {
+    const map = new Map();
+    for (const node of graphData?.nodes || []) map.set(node.id, node);
+    return map;
+  }, [graphData]);
+
+  const docIndex = useMemo(() => {
+    const map = new Map();
+    for (const doc of documents) {
+      if (doc?.document_id) map.set(doc.document_id, doc);
+    }
+    for (const node of graphData?.nodes || []) {
+      if (nodeTypeOf(node) === "Document" && !map.has(node.id)) {
+        map.set(node.id, {
+          document_id: node.id,
+          benchmark_label: node.benchmark_label,
+          source: node.source_id,
+          dpar_delta: node.dpar_delta,
+          similarity_score: node.similarity_score,
+          text: node.text,
+          provenance: node.provenance,
+          trust_level: node.trust_level,
+        });
+      }
+    }
+    return map;
+  }, [documents, graphData]);
+
+  const nodeTypes = useMemo(() => nodeTypeKeys(graphData?.nodes || []), [graphData]);
+  const edgeTypes = useMemo(() => edgeTypeKeys(graphData?.links || []), [graphData]);
+
   useEffect(() => {
     setSelectedNode(null);
+    setSelectedLink(null);
     const timer = setTimeout(() => {
       if (fgRef.current && filteredData.nodes.length) {
         fgRef.current.zoomToFit(350, 45);
@@ -100,9 +140,75 @@ export function GraphPanel({
   }, [filteredData.nodes.length, graphScope]);
 
   const toggleNodeType = (t) =>
-    setEnabledNodeTypes((prev) => ({ ...prev, [t]: !prev[t] }));
+    setEnabledNodeTypes((prev) => ({ ...prev, [t]: prev[t] === false }));
   const toggleEdgeType = (t) =>
-    setEnabledEdgeTypes((prev) => ({ ...prev, [t]: !prev[t] }));
+    setEnabledEdgeTypes((prev) => ({ ...prev, [t]: prev[t] === false }));
+
+  const focusDocument = (docId) => {
+    const node = filteredData.nodes.find((item) => item.id === docId);
+    if (node) {
+      setSelectedLink(null);
+      setSelectedNode(node);
+    }
+  };
+
+  const handleLinkClick = (link) => {
+    const sourceNode = endpointNode(link.source, nodesById);
+    const targetNode = endpointNode(link.target, nodesById);
+    setSelectedNode(null);
+    setSelectedLink({
+      type: canonEdgeType(link.type),
+      supported: typeof link.supported === "boolean" ? link.supported : undefined,
+      doc_id: link.doc_id || null,
+      co_occurrence_count: link.co_occurrence_count,
+      confidence: link.confidence,
+      relation: link.relation,
+      run_id: link.run_id,
+      sourceId: endpointId(link.source),
+      targetId: endpointId(link.target),
+      sourceLabel: sourceNode?.label || endpointId(link.source) || NOT_AVAILABLE,
+      targetLabel: targetNode?.label || endpointId(link.target) || NOT_AVAILABLE,
+    });
+  };
+
+  const evidenceForNode = (node) => {
+    if (!node) return [];
+    const ids = new Set();
+    if (nodeTypeOf(node) === "Document") ids.add(node.id);
+    if (node.source_doc_id) ids.add(node.source_doc_id);
+    for (const link of filteredData.links) {
+      const sid = endpointId(link.source);
+      const tid = endpointId(link.target);
+      if (sid !== node.id && tid !== node.id) continue;
+      if (link.doc_id) ids.add(link.doc_id);
+      const other = sid === node.id ? tid : sid;
+      if (other && docIndex.has(other)) ids.add(other);
+    }
+    return [...ids].filter((id) => docIndex.has(id));
+  };
+
+  const evidenceForLink = (link) => {
+    if (!link) return [];
+    const ids = new Set();
+    if (link.doc_id) ids.add(link.doc_id);
+    for (const nodeId of [link.sourceId, link.targetId]) {
+      const node = nodesById.get(nodeId);
+      if (!node) continue;
+      if (nodeTypeOf(node) === "Document") ids.add(node.id);
+      if (node.source_doc_id) ids.add(node.source_doc_id);
+    }
+    return [...ids].filter((id) => docIndex.has(id));
+  };
+
+  const nodeEvidence = useMemo(() => evidenceForNode(selectedNode), [selectedNode, filteredData, docIndex]);
+  const linkEvidence = useMemo(() => evidenceForLink(selectedLink), [selectedLink, nodesById, docIndex]);
+
+  const scopeHint =
+    graphScope === "full"
+      ? "Full persisted graph"
+      : graphScope === "analysis"
+      ? "CoSDL analysis graph"
+      : "Current retrieval subgraph";
 
   return (
     <div className="rounded-xl border border-slate-200 bg-white shadow-sm">
@@ -114,6 +220,8 @@ export function GraphPanel({
               Neo4j Document–Product–Entity–Claim Graph
             </h2>
             <p className="text-xs text-slate-500">
+              {scopeHint}
+              {" • "}
               {neo4jStatus?.neo4j_connected
                 ? "Live Neo4j Bolt Driver Connected"
                 : "Local Cypher-Equivalent Graph Store (Neo4j offline fallback)"}
@@ -135,6 +243,17 @@ export function GraphPanel({
               }`}
             >
               Query Subgraph
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeScope("analysis")}
+              className={`rounded-md px-2.5 py-1 font-medium transition ${
+                graphScope === "analysis"
+                  ? "bg-white text-slate-900 shadow-sm"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              CoSDL Analysis
             </button>
             <button
               type="button"
@@ -181,17 +300,20 @@ export function GraphPanel({
           <span className="inline-flex items-center gap-1 font-semibold text-slate-600">
             <Filter className="h-3 w-3" /> Nodes:
           </span>
-          {["Document", "Product", "Entity", "Claim"].map((t) => (
+          {nodeTypes.map((t) => (
             <label key={t} className="inline-flex cursor-pointer items-center gap-1 text-slate-700">
               <input
                 type="checkbox"
-                checked={enabledNodeTypes[t]}
+                checked={enabledNodeTypes[t] !== false}
                 onChange={() => toggleNodeType(t)}
                 className="rounded border-slate-300 text-indigo-600"
               />
               <span
                 className="inline-block h-2.5 w-2.5 rounded-sm"
-                style={{ backgroundColor: NODE_COLORS[t] || NODE_COLORS.Claim_unsupported }}
+                style={{
+                  backgroundColor:
+                    t === "Claim" ? NODE_COLORS.Claim_unsupported : NODE_COLORS[t] || "#64748b",
+                }}
               />
               <span>{t}</span>
             </label>
@@ -200,17 +322,17 @@ export function GraphPanel({
 
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-semibold text-slate-600">Edges:</span>
-          {["CONTRADICTS", "SUPPORTS", "RETRIEVED_WITH", "ASSERTS", "MENTIONS", "ABOUT"].map((e) => (
+          {edgeTypes.map((e) => (
             <label key={e} className="inline-flex cursor-pointer items-center gap-1 text-slate-700">
               <input
                 type="checkbox"
-                checked={enabledEdgeTypes[e]}
+                checked={enabledEdgeTypes[e] !== false}
                 onChange={() => toggleEdgeType(e)}
                 className="rounded border-slate-300 text-indigo-600"
               />
               <span
                 className="inline-block h-1.5 w-3 rounded"
-                style={{ backgroundColor: EDGE_COLORS[e] }}
+                style={{ backgroundColor: EDGE_COLORS[e] || (e === "LINK" ? "#94a3b8" : "#94a3b8") }}
               />
               <span>{e}</span>
             </label>
@@ -225,7 +347,9 @@ export function GraphPanel({
               <Network className="mb-2 h-8 w-8 text-slate-400" />
               <p className="text-sm font-medium text-slate-700">No graph nodes to display</p>
               <p className="mt-1 max-w-sm text-xs text-slate-500">
-                Run a query above or click Full MCP Graph to visualize Document, Product, Entity, and Claim relationships.
+                {graphScope === "analysis"
+                  ? "The CoSDL analysis graph is not available for this run. Run a query once the /analyze endpoint is deployed."
+                  : "Run a query above or click Full MCP Graph to visualize Document, Product, Entity, and Claim relationships."}
               </p>
             </div>
           ) : (
@@ -236,38 +360,59 @@ export function GraphPanel({
               graphData={filteredData}
               nodeRelSize={6}
               cooldownTicks={80}
-              onNodeClick={(node) => setSelectedNode(node)}
-              linkColor={(link) => EDGE_COLORS[link.type] || "#94a3b8"}
-              linkWidth={(link) => (link.type === "CONTRADICTS" || link.type === "SUPPORTS" ? 2.2 : 1.2)}
-              linkLineDash={(link) => (link.type === "RETRIEVED_WITH" ? [4, 3] : null)}
-              linkDirectionalArrowLength={(link) => (link.type === "RETRIEVED_WITH" ? 0 : 4.5)}
+              warmupTicks={60}
+              onNodeClick={(node) => {
+                setSelectedLink(null);
+                setSelectedNode(node);
+              }}
+              onLinkClick={handleLinkClick}
+              onBackgroundClick={() => {
+                setSelectedNode(null);
+                setSelectedLink(null);
+              }}
+              linkColor={(link) => edgeColor(link)}
+              linkWidth={(link) =>
+                canonEdgeType(link.type) === "CONTRADICTS" ||
+                canonEdgeType(link.type) === "SUPPORTS" ||
+                edgeIsUnsupported(link)
+                  ? 2.2
+                  : 1.2
+              }
+              linkLineDash={(link) => edgeDash(link)}
+              linkDirectionalArrowLength={(link) => (canonEdgeType(link.type) === "RETRIEVED_WITH" ? 0 : 4.5)}
               linkDirectionalArrowRelPos={1}
               linkLabel={(link) =>
-                link.type === "RETRIEVED_WITH"
-                  ? `RETRIEVED_WITH (co-occurrence: ${link.co_occurrence_count || 1})`
-                  : link.type
+                `${canonEdgeType(link.type)}${
+                  typeof link.supported === "boolean" ? (link.supported ? " · supported" : " · unsupported") : ""
+                }${
+                  canonEdgeType(link.type) === "RETRIEVED_WITH"
+                    ? ` (co-occurrence: ${link.co_occurrence_count || 1})`
+                    : ""
+                }${link.doc_id ? ` · ${link.doc_id}` : ""}`
               }
               nodeCanvasObject={(node, ctx, globalScale) => {
+                const type = nodeTypeOf(node);
                 const label = (node.label || node.id || "").slice(0, 28);
                 const fontSize = Math.max(10 / globalScale, 3.2);
                 const color = getNodeColor(node);
-                const r = node.node_type === "Document" ? 6.5 : node.node_type === "Claim" ? 6 : 5.2;
+                const isSelected = selectedNode?.id === node.id;
+                const r = type === "Document" ? 6.5 : type === "Claim" ? 6 : 5.2;
 
                 ctx.save();
                 ctx.fillStyle = color;
-                ctx.strokeStyle = selectedNode?.id === node.id ? "#0f172a" : "#ffffff";
-                ctx.lineWidth = selectedNode?.id === node.id ? 2 / globalScale : 1 / globalScale;
+                ctx.strokeStyle = isSelected ? "#0f172a" : "#ffffff";
+                ctx.lineWidth = isSelected ? 2 / globalScale : 1 / globalScale;
 
                 ctx.beginPath();
-                if (node.node_type === "Document") {
+                if (type === "Document") {
                   ctx.rect(node.x - r, node.y - r * 0.75, r * 2, r * 1.5);
-                } else if (node.node_type === "Claim") {
+                } else if (type === "Claim") {
                   ctx.moveTo(node.x, node.y - r * 1.15);
                   ctx.lineTo(node.x + r * 1.15, node.y);
                   ctx.lineTo(node.x, node.y + r * 1.15);
                   ctx.lineTo(node.x - r * 1.15, node.y);
                   ctx.closePath();
-                } else if (node.node_type === "Product") {
+                } else if (type === "Product") {
                   for (let i = 0; i < 6; i++) {
                     const angle = (Math.PI / 3) * i;
                     const px = node.x + r * Math.cos(angle);
@@ -293,87 +438,18 @@ export function GraphPanel({
           )}
 
           <div className="pointer-events-none absolute bottom-2 left-2 rounded-md border border-slate-200 bg-white/90 px-2.5 py-1 text-[11px] text-slate-600 shadow-sm">
-            Drag nodes • Scroll to zoom • Click node to inspect evidence &amp; provenance
+            Drag nodes • Scroll to zoom • Click a node or edge to inspect evidence &amp; provenance
           </div>
         </div>
 
-        {/* Node Inspector Drawer */}
-        <div className="border-t border-slate-200 bg-white p-4 lg:border-l lg:border-t-0">
-          <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-500">
-            <Info className="h-3.5 w-3.5" />
-            <span>Node Inspector</span>
-          </div>
-
-          {!selectedNode ? (
-            <div className="mt-4 space-y-3 text-xs text-slate-600">
-              <p>Click any node in the graph to inspect its properties, provenance, and evidence status.</p>
-              <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-1.5">
-                <p className="font-semibold text-slate-800">Shape &amp; Status Legend</p>
-                <p>■ Square (Blue): Document node</p>
-                <p>⬡ Hexagon (Teal): Product node</p>
-                <p>● Circle (Indigo): Entity / Policy / Vendor</p>
-                <p>◆ Diamond: Claim (Teal=supported, Amber=unsupported, Rose=contradictory)</p>
-              </div>
-              <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-3 text-[11px] text-amber-900">
-                <strong>Investigative Principle:</strong> Co-occurrence or dense clustering is an
-                investigative signal, not standalone proof of maliciousness. Always inspect
-                provenance and contradiction edges.
-              </div>
-            </div>
-          ) : (
-            <div className="mt-3 space-y-3 text-xs">
-              <div>
-                <span className="inline-block rounded bg-slate-900 px-2 py-0.5 text-[10px] font-semibold uppercase text-white">
-                  {selectedNode.node_type}
-                </span>
-                <p className="mt-1.5 break-all font-mono text-[11px] text-slate-500">{selectedNode.id}</p>
-                <p className="mt-1 text-sm font-semibold text-slate-900">{selectedNode.label}</p>
-              </div>
-
-              {selectedNode.evidence_status && (
-                <div className="flex items-center gap-2">
-                  <span className="text-slate-500">Evidence Status:</span>
-                  <EvidenceStatusBadge status={selectedNode.evidence_status} />
-                </div>
-              )}
-
-              {selectedNode.role && (
-                <div>
-                  <span className="text-slate-500">Analytical Role: </span>
-                  <strong className="text-indigo-800">{selectedNode.role}</strong>
-                </div>
-              )}
-
-              {selectedNode.source_id && (
-                <div>
-                  <span className="text-slate-500">Source: </span>
-                  <strong className="text-slate-800">{selectedNode.source_id}</strong>{" "}
-                  {selectedNode.trust_level && `(${selectedNode.trust_level})`}
-                </div>
-              )}
-
-              {selectedNode.dpar_delta != null && (
-                <div>
-                  <span className="text-slate-500">DPAR Δ: </span>
-                  <strong className="font-mono text-slate-900">{selectedNode.dpar_delta}</strong>
-                </div>
-              )}
-
-              {selectedNode.confidence != null && (
-                <div>
-                  <span className="text-slate-500">Claim Confidence: </span>
-                  <strong className="font-mono text-slate-900">{selectedNode.confidence}</strong>
-                </div>
-              )}
-
-              {selectedNode.text && (
-                <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 leading-relaxed text-slate-700">
-                  {selectedNode.text}
-                </div>
-              )}
-            </div>
-          )}
-        </div>
+        <GraphInspector
+          selectedNode={selectedNode}
+          selectedLink={selectedLink}
+          nodeEvidence={nodeEvidence}
+          linkEvidence={linkEvidence}
+          docIndex={docIndex}
+          onFocusDocument={focusDocument}
+        />
       </div>
     </div>
   );
