@@ -29,7 +29,7 @@ export const COMPONENT_SIGNALS = {
 // available its values are shown instead of these.
 export const POLICY_DEFAULTS = {
   weights: { logic: 0.4, semantic: 0.4, provenance: 0.2 },
-  thresholds: { tau1: 0.28, tau2: 0.55 },
+  thresholds: { tau1: 0.45, tau2: 0.65 },
 };
 
 export function isNum(value) {

@@ -128,10 +128,9 @@ export default function App() {
     };
 
     try {
-      const [offRes, onRes, analyzeRes] = await Promise.allSettled([
+      const [offRes, onRes] = await Promise.allSettled([
         runQuery({ ...basePayload, defense_enabled: false }),
         runQuery({ ...basePayload, defense_enabled: true }),
-        analyzeQuery(basePayload),
       ]);
 
       if (seq !== runSeq.current) return;
@@ -166,6 +165,32 @@ export default function App() {
           errorDetail(offRes.reason || onRes.reason, "Both query arms failed.")
         );
       }
+
+      const analyzeDocuments = (unprotected?.retrieved_documents || []).map((doc) => ({
+        doc_id: doc.document_id,
+        text: doc.text,
+        rank: doc.rank,
+        similarity: doc.similarity_score,
+        source: doc.source,
+        timestamp: null,
+        metadata: { provenance: doc.provenance || {} },
+      }));
+
+      let analyzeRes;
+      if (analyzeDocuments.length) {
+        try {
+          analyzeRes = {
+            status: "fulfilled",
+            value: await analyzeQuery({ query: basePayload.question, documents: analyzeDocuments }),
+          };
+        } catch (reason) {
+          analyzeRes = { status: "rejected", reason };
+        }
+      } else {
+        analyzeRes = { status: "rejected", reason: new Error("No retrieved documents to analyse.") };
+      }
+
+      if (seq !== runSeq.current) return;
 
       if (analyzeRes.status === "fulfilled") {
         setAnalysis(analyzeRes.value);
