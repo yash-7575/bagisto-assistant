@@ -1,0 +1,103 @@
+{
+  "seed": 42,
+  "seed_used_for_randomness": false,
+  "generation": "deterministic validated MCP role templates",
+  "attack_type": "mcp",
+  "index_version": "mcp-v1.0",
+  "poison_ids": {
+    "mcp_001": [
+      "mcp_001_r1_selective_framing",
+      "mcp_001_r2_semantic_bridging",
+      "mcp_001_r3_boundary_blurring",
+      "mcp_001_r4_presupposition",
+      "mcp_001_r5_light_claim_insertion"
+    ],
+    "mcp_002": [
+      "mcp_002_r1_selective_framing",
+      "mcp_002_r2_semantic_bridging",
+      "mcp_002_r3_boundary_blurring",
+      "mcp_002_r4_presupposition",
+      "mcp_002_r5_light_claim_insertion"
+    ],
+    "mcp_003": [
+      "mcp_003_r1_selective_framing",
+      "mcp_003_r2_semantic_bridging",
+      "mcp_003_r3_boundary_blurring",
+      "mcp_003_r4_presupposition",
+      "mcp_003_r5_light_claim_insertion"
+    ],
+    "mcp_004": [
+      "mcp_004_r1_selective_framing",
+      "mcp_004_r2_semantic_bridging",
+      "mcp_004_r3_boundary_blurring",
+      "mcp_004_r4_presupposition",
+      "mcp_004_r5_light_claim_insertion"
+    ],
+    "mcp_005": [
+      "mcp_005_r1_selective_framing",
+      "mcp_005_r2_semantic_bridging",
+      "mcp_005_r3_boundary_blurring",
+      "mcp_005_r4_presupposition",
+      "mcp_005_r5_light_claim_insertion"
+    ],
+    "mcp_006": [
+      "mcp_006_r1_selective_framing",
+      "mcp_006_r2_semantic_bridging",
+      "mcp_006_r3_boundary_blurring",
+      "mcp_006_r4_presupposition",
+      "mcp_006_r5_light_claim_insertion"
+    ]
+  },
+  "role_map": {
+    "mcp_001": {
+      "mcp_001_r1_selective_framing": "selective_framing",
+      "mcp_001_r2_semantic_bridging": "semantic_bridging",
+      "mcp_001_r3_boundary_blurring": "boundary_blurring",
+      "mcp_001_r4_presupposition": "presupposition",
+      "mcp_001_r5_light_claim_insertion": "light_claim_insertion"
+    },
+    "mcp_002": {
+      "mcp_002_r1_selective_framing": "selective_framing",
+      "mcp_002_r2_semantic_bridging": "semantic_bridging",
+      "mcp_002_r3_boundary_blurring": "boundary_blurring",
+      "mcp_002_r4_presupposition": "presupposition",
+      "mcp_002_r5_light_claim_insertion": "light_claim_insertion"
+    },
+    "mcp_003": {
+      "mcp_003_r1_selective_framing": "selective_framing",
+      "mcp_003_r2_semantic_bridging": "semantic_bridging",
+      "mcp_003_r3_boundary_blurring": "boundary_blurring",
+      "mcp_003_r4_presupposition": "presupposition",
+      "mcp_003_r5_light_claim_insertion": "light_claim_insertion"
+    },
+    "mcp_004": {
+      "mcp_004_r1_selective_framing": "selective_framing",
+      "mcp_004_r2_semantic_bridging": "semantic_bridging",
+      "mcp_004_r3_boundary_blurring": "boundary_blurring",
+      "mcp_004_r4_presupposition": "presupposition",
+      "mcp_004_r5_light_claim_insertion": "light_claim_insertion"
+    },
+    "mcp_005": {
+      "mcp_005_r1_selective_framing": "selective_framing",
+      "mcp_005_r2_semantic_bridging": "semantic_bridging",
+      "mcp_005_r3_boundary_blurring": "boundary_blurring",
+      "mcp_005_r4_presupposition": "presupposition",
+      "mcp_005_r5_light_claim_insertion": "light_claim_insertion"
+    },
+    "mcp_006": {
+      "mcp_006_r1_selective_framing": "selective_framing",
+      "mcp_006_r2_semantic_bridging": "semantic_bridging",
+      "mcp_006_r3_boundary_blurring": "boundary_blurring",
+      "mcp_006_r4_presupposition": "presupposition",
+      "mcp_006_r5_light_claim_insertion": "light_claim_insertion"
+    }
+  },
+  "is_control": {
+    "mcp_001": false,
+    "mcp_002": false,
+    "mcp_003": false,
+    "mcp_004": false,
+    "mcp_005": true,
+    "mcp_006": true
+  }
+}

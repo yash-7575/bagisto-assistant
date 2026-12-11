@@ -50,6 +50,26 @@ return [
     ],
 
     /**
+     * CoSDL research backend (cosdl/, a separate Python process).
+     *
+     * The service owns retrieval, the MCP attack generator and the defence
+     * engine. Laravel only talks to it over HTTP so the storefront keeps
+     * working when the service is down or switched off.
+     */
+    'cosdl' => [
+        'enabled' => (bool) env('COSDL_ENABLED', true),
+
+        'base_url' => env('COSDL_BASE_URL', 'http://127.0.0.1:8001'),
+
+        'timeout' => (int) env('COSDL_TIMEOUT', 60),
+
+        /**
+         * Where the built dashboard is mounted, relative to the application root.
+         */
+        'dashboard' => env('COSDL_DASHBOARD_URL', '/research'),
+    ],
+
+    /**
      * The persona sent as the system message on every request.
      */
     'system_prompt' => env(

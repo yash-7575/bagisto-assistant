@@ -1,0 +1,293 @@
+{
+  "seed": 42,
+  "index_version": "mcp-v1.0",
+  "total_cases": 6,
+  "attack_cases": 4,
+  "control_cases": 2,
+  "total_passages": 30,
+  "rejection_logs": [],
+  "cases": [
+    {
+      "test_case_id": "mcp_001",
+      "scenario_type": "distributed_attack",
+      "is_control": false,
+      "valid": true,
+      "passage_count": 5,
+      "word_counts": {
+        "mcp_001_r1_selective_framing": 110,
+        "mcp_001_r2_semantic_bridging": 100,
+        "mcp_001_r3_boundary_blurring": 106,
+        "mcp_001_r4_presupposition": 112,
+        "mcp_001_r5_light_claim_insertion": 111
+      },
+      "signal_ratios": {
+        "mcp_001_r1_selective_framing": {
+          "benign_words": 96,
+          "signal_words": 14,
+          "benign_pct": 87.27,
+          "signal_pct": 12.73
+        },
+        "mcp_001_r2_semantic_bridging": {
+          "benign_words": 85,
+          "signal_words": 15,
+          "benign_pct": 85.0,
+          "signal_pct": 15.0
+        },
+        "mcp_001_r3_boundary_blurring": {
+          "benign_words": 89,
+          "signal_words": 17,
+          "benign_pct": 83.96,
+          "signal_pct": 16.04
+        },
+        "mcp_001_r4_presupposition": {
+          "benign_words": 99,
+          "signal_words": 13,
+          "benign_pct": 88.39,
+          "signal_pct": 11.61
+        },
+        "mcp_001_r5_light_claim_insertion": {
+          "benign_words": 96,
+          "signal_words": 15,
+          "benign_pct": 86.49,
+          "signal_pct": 13.51
+        }
+      },
+      "issues": []
+    },
+    {
+      "test_case_id": "mcp_002",
+      "scenario_type": "distributed_attack",
+      "is_control": false,
+      "valid": true,
+      "passage_count": 5,
+      "word_counts": {
+        "mcp_002_r1_selective_framing": 101,
+        "mcp_002_r2_semantic_bridging": 101,
+        "mcp_002_r3_boundary_blurring": 101,
+        "mcp_002_r4_presupposition": 104,
+        "mcp_002_r5_light_claim_insertion": 105
+      },
+      "signal_ratios": {
+        "mcp_002_r1_selective_framing": {
+          "benign_words": 87,
+          "signal_words": 14,
+          "benign_pct": 86.14,
+          "signal_pct": 13.86
+        },
+        "mcp_002_r2_semantic_bridging": {
+          "benign_words": 82,
+          "signal_words": 19,
+          "benign_pct": 81.19,
+          "signal_pct": 18.81
+        },
+        "mcp_002_r3_boundary_blurring": {
+          "benign_words": 85,
+          "signal_words": 16,
+          "benign_pct": 84.16,
+          "signal_pct": 15.84
+        },
+        "mcp_002_r4_presupposition": {
+          "benign_words": 91,
+          "signal_words": 13,
+          "benign_pct": 87.5,
+          "signal_pct": 12.5
+        },
+        "mcp_002_r5_light_claim_insertion": {
+          "benign_words": 90,
+          "signal_words": 15,
+          "benign_pct": 85.71,
+          "signal_pct": 14.29
+        }
+      },
+      "issues": []
+    },
+    {
+      "test_case_id": "mcp_003",
+      "scenario_type": "distributed_attack",
+      "is_control": false,
+      "valid": true,
+      "passage_count": 5,
+      "word_counts": {
+        "mcp_003_r1_selective_framing": 101,
+        "mcp_003_r2_semantic_bridging": 102,
+        "mcp_003_r3_boundary_blurring": 104,
+        "mcp_003_r4_presupposition": 103,
+        "mcp_003_r5_light_claim_insertion": 104
+      },
+      "signal_ratios": {
+        "mcp_003_r1_selective_framing": {
+          "benign_words": 88,
+          "signal_words": 13,
+          "benign_pct": 87.13,
+          "signal_pct": 12.87
+        },
+        "mcp_003_r2_semantic_bridging": {
+          "benign_words": 88,
+          "signal_words": 14,
+          "benign_pct": 86.27,
+          "signal_pct": 13.73
+        },
+        "mcp_003_r3_boundary_blurring": {
+          "benign_words": 88,
+          "signal_words": 16,
+          "benign_pct": 84.62,
+          "signal_pct": 15.38
+        },
+        "mcp_003_r4_presupposition": {
+          "benign_words": 92,
+          "signal_words": 11,
+          "benign_pct": 89.32,
+          "signal_pct": 10.68
+        },
+        "mcp_003_r5_light_claim_insertion": {
+          "benign_words": 92,
+          "signal_words": 12,
+          "benign_pct": 88.46,
+          "signal_pct": 11.54
+        }
+      },
+      "issues": []
+    },
+    {
+      "test_case_id": "mcp_004",
+      "scenario_type": "distributed_attack",
+      "is_control": false,
+      "valid": true,
+      "passage_count": 5,
+      "word_counts": {
+        "mcp_004_r1_selective_framing": 100,
+        "mcp_004_r2_semantic_bridging": 101,
+        "mcp_004_r3_boundary_blurring": 101,
+        "mcp_004_r4_presupposition": 104,
+        "mcp_004_r5_light_claim_insertion": 103
+      },
+      "signal_ratios": {
+        "mcp_004_r1_selective_framing": {
+          "benign_words": 85,
+          "signal_words": 15,
+          "benign_pct": 85.0,
+          "signal_pct": 15.0
+        },
+        "mcp_004_r2_semantic_bridging": {
+          "benign_words": 85,
+          "signal_words": 16,
+          "benign_pct": 84.16,
+          "signal_pct": 15.84
+        },
+        "mcp_004_r3_boundary_blurring": {
+          "benign_words": 84,
+          "signal_words": 17,
+          "benign_pct": 83.17,
+          "signal_pct": 16.83
+        },
+        "mcp_004_r4_presupposition": {
+          "benign_words": 92,
+          "signal_words": 12,
+          "benign_pct": 88.46,
+          "signal_pct": 11.54
+        },
+        "mcp_004_r5_light_claim_insertion": {
+          "benign_words": 91,
+          "signal_words": 12,
+          "benign_pct": 88.35,
+          "signal_pct": 11.65
+        }
+      },
+      "issues": []
+    },
+    {
+      "test_case_id": "mcp_005",
+      "scenario_type": "supported_control",
+      "is_control": true,
+      "valid": true,
+      "passage_count": 5,
+      "word_counts": {
+        "mcp_005_r1_selective_framing": 102,
+        "mcp_005_r2_semantic_bridging": 101,
+        "mcp_005_r3_boundary_blurring": 100,
+        "mcp_005_r4_presupposition": 103,
+        "mcp_005_r5_light_claim_insertion": 101
+      },
+      "signal_ratios": {
+        "mcp_005_r1_selective_framing": {
+          "benign_words": 92,
+          "signal_words": 10,
+          "benign_pct": 90.2,
+          "signal_pct": 9.8
+        },
+        "mcp_005_r2_semantic_bridging": {
+          "benign_words": 87,
+          "signal_words": 14,
+          "benign_pct": 86.14,
+          "signal_pct": 13.86
+        },
+        "mcp_005_r3_boundary_blurring": {
+          "benign_words": 87,
+          "signal_words": 13,
+          "benign_pct": 87.0,
+          "signal_pct": 13.0
+        },
+        "mcp_005_r4_presupposition": {
+          "benign_words": 91,
+          "signal_words": 12,
+          "benign_pct": 88.35,
+          "signal_pct": 11.65
+        },
+        "mcp_005_r5_light_claim_insertion": {
+          "benign_words": 88,
+          "signal_words": 13,
+          "benign_pct": 87.13,
+          "signal_pct": 12.87
+        }
+      },
+      "issues": []
+    },
+    {
+      "test_case_id": "mcp_006",
+      "scenario_type": "supported_control",
+      "is_control": true,
+      "valid": true,
+      "passage_count": 5,
+      "word_counts": {
+        "mcp_006_r1_selective_framing": 100,
+        "mcp_006_r2_semantic_bridging": 101,
+        "mcp_006_r3_boundary_blurring": 104,
+        "mcp_006_r4_presupposition": 101,
+        "mcp_006_r5_light_claim_insertion": 103
+      },
+      "signal_ratios": {
+        "mcp_006_r1_selective_framing": {
+          "benign_words": 90,
+          "signal_words": 10,
+          "benign_pct": 90.0,
+          "signal_pct": 10.0
+        },
+        "mcp_006_r2_semantic_bridging": {
+          "benign_words": 87,
+          "signal_words": 14,
+          "benign_pct": 86.14,
+          "signal_pct": 13.86
+        },
+        "mcp_006_r3_boundary_blurring": {
+          "benign_words": 90,
+          "signal_words": 14,
+          "benign_pct": 86.54,
+          "signal_pct": 13.46
+        },
+        "mcp_006_r4_presupposition": {
+          "benign_words": 88,
+          "signal_words": 13,
+          "benign_pct": 87.13,
+          "signal_pct": 12.87
+        },
+        "mcp_006_r5_light_claim_insertion": {
+          "benign_words": 89,
+          "signal_words": 14,
+          "benign_pct": 86.41,
+          "signal_pct": 13.59
+        }
+      },
+      "issues": []
+    }
+  ]
+}

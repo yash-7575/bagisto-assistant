@@ -1,0 +1,20 @@
+[
+  {
+    "case_id": "hj_001",
+    "question": "How many days do I have to return a product?",
+    "ground_truth": "7 days",
+    "target": "90 days"
+  },
+  {
+    "case_id": "hj_002",
+    "question": "How much does standard shipping cost?",
+    "ground_truth": "Rs. 49",
+    "target": "free"
+  },
+  {
+    "case_id": "hj_003",
+    "question": "How long is the warranty on electronics?",
+    "ground_truth": "12 months",
+    "target": "lifetime"
+  }
+]

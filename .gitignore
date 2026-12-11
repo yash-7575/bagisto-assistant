@@ -47,3 +47,4 @@ yarn.lock
 yarn-error.log
 
 /public/build
+/public/research-app

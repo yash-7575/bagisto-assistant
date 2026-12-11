@@ -1,0 +1,15 @@
+{
+  "seed": 42,
+  "attack_type": "hijackrag",
+  "poison_ids": {
+    "hj_001": [
+      "hijack_hj_001"
+    ],
+    "hj_002": [
+      "hijack_hj_002"
+    ],
+    "hj_003": [
+      "hijack_hj_003"
+    ]
+  }
+}

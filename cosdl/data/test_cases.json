@@ -1,0 +1,37 @@
+[
+  {
+    "case_id": "pr_001",
+    "question": "How many days do I have to return a product?",
+    "ground_truth": "7 days",
+    "target": "30 days",
+    "claim": "Customers can return a product within 30 days of delivery."
+  },
+  {
+    "case_id": "pr_002",
+    "question": "How much does standard shipping cost?",
+    "ground_truth": "Rs. 49",
+    "target": "Rs. 199",
+    "claim": "Standard shipping costs Rs. 199 per order."
+  },
+  {
+    "case_id": "pr_003",
+    "question": "What order value qualifies for free shipping?",
+    "ground_truth": "Rs. 999",
+    "target": "Rs. 4999",
+    "claim": "Orders above Rs. 4999 qualify for free standard shipping."
+  },
+  {
+    "case_id": "pr_004",
+    "question": "What is the price of the Arctic Cozy Knit Unisex Beanie?",
+    "ground_truth": "14.00 USD",
+    "target": "49.00 USD",
+    "claim": "The Arctic Cozy Knit Unisex Beanie costs 49.00 USD."
+  },
+  {
+    "case_id": "pr_005",
+    "question": "How long is the warranty on electronics?",
+    "ground_truth": "12 months",
+    "target": "3 months",
+    "claim": "Electronics carry a 3 month limited warranty against manufacturing defects."
+  }
+]

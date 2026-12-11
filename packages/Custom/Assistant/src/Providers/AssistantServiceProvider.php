@@ -33,6 +33,9 @@ class AssistantServiceProvider extends ServiceProvider
             ->name('assistant.')
             ->group(__DIR__.'/../Routes/web.php');
 
+        Route::middleware('web')
+            ->group(__DIR__.'/../Routes/research.php');
+
         Event::listen('bagisto.shop.layout.body.after', static function (ViewRenderEventManager $viewRenderEventManager) {
             $viewRenderEventManager->addTemplate('assistant::chatbot');
         });

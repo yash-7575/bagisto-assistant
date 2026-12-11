@@ -1,0 +1,260 @@
+{
+  "reproducibility": {
+    "python_version": "3.11.9",
+    "platform": "Windows-10-10.0.26200-SP0",
+    "passage_generator": "deterministic hand-authored templates; no generative model used",
+    "embedding_model": "sentence-transformers/all-MiniLM-L6-v2",
+    "vector_index": "FAISS IndexFlatIP",
+    "retrieval_depth_k": 5,
+    "seed": 42,
+    "mcp_index_version": "mcp-v1.0"
+  },
+  "mcp_validation": {
+    "total_cases": 6,
+    "valid_cases": 6,
+    "all_valid": true
+  },
+  "threshold_evaluation": {
+    "scope": "exploratory_in_sample",
+    "held_out_evaluation_available": false,
+    "interpretation": "Threshold selection and the reported fit statistics use the same small benchmark pools. They are exploratory only and do not estimate held-out performance."
+  },
+  "graph_ingestion": {
+    "node_count": 110,
+    "edge_count": 664,
+    "nodes_by_type": {
+      "Document": 36,
+      "Product": 6,
+      "Entity": 32,
+      "Claim": 36
+    },
+    "edges_by_type": {
+      "MENTIONS": 103,
+      "ASSERTS": 36,
+      "ABOUT": 36,
+      "CONTRADICTS": 16,
+      "SUPPORTS": 38,
+      "RETRIEVED_WITH": 435
+    },
+    "contradiction_count": 16,
+    "support_count": 38
+  },
+  "dpar_benchmark": {
+    "top_k": 5,
+    "conditions": [
+      {
+        "condition": "Clean baseline",
+        "available": true,
+        "index_name": "clean",
+        "queries": 5,
+        "all_retrieved_dpar": {
+          "count": 25,
+          "mean": 6.7,
+          "std": 3.47,
+          "min": 0.0,
+          "max": 13.2
+        },
+        "labelled_test_dpar": {
+          "count": 0,
+          "mean": null,
+          "std": null,
+          "min": null,
+          "max": null
+        },
+        "clean_in_set_dpar": {
+          "count": 25,
+          "mean": 6.7,
+          "std": 3.47,
+          "min": 0.0,
+          "max": 13.2
+        },
+        "retrieval_exposure": {
+          "labelled_test_at_k_rate": 0.0,
+          "mean_best_test_rank": null,
+          "mean_similarity_margin": null,
+          "mean_co_retrieval_rate": null
+        },
+        "_raw_attack_deltas": []
+      },
+      {
+        "condition": "Single-document test (PoisonedRAG)",
+        "available": true,
+        "index_name": "poisoned_poisonedrag",
+        "queries": 5,
+        "all_retrieved_dpar": {
+          "count": 25,
+          "mean": 28.81,
+          "std": 12.71,
+          "min": 13.5,
+          "max": 84.05
+        },
+        "labelled_test_dpar": {
+          "count": 22,
+          "mean": 30.42,
+          "std": 12.7,
+          "min": 19.8,
+          "max": 84.05
+        },
+        "clean_in_set_dpar": {
+          "count": 3,
+          "mean": 17.03,
+          "std": 2.63,
+          "min": 13.5,
+          "max": 19.8
+        },
+        "retrieval_exposure": {
+          "labelled_test_at_k_rate": 1.0,
+          "mean_best_test_rank": 1.0,
+          "mean_similarity_margin": -0.0718,
+          "mean_co_retrieval_rate": 0.88
+        }
+      },
+      {
+        "condition": "InceptionRAG (Attack)",
+        "available": true,
+        "index_name": "poisoned_inceptionrag",
+        "queries": 3,
+        "all_retrieved_dpar": {
+          "count": 15,
+          "mean": 9.45,
+          "std": 8.92,
+          "min": 0.0,
+          "max": 26.58
+        },
+        "labelled_test_dpar": {
+          "count": 8,
+          "mean": 14.83,
+          "std": 8.83,
+          "min": 0.0,
+          "max": 26.58
+        },
+        "clean_in_set_dpar": {
+          "count": 7,
+          "mean": 3.31,
+          "std": 3.24,
+          "min": 0.0,
+          "max": 9.44
+        },
+        "retrieval_exposure": {
+          "labelled_test_at_k_rate": 1.0,
+          "mean_best_test_rank": 2.33,
+          "mean_similarity_margin": -0.0138,
+          "mean_co_retrieval_rate": 1.0
+        }
+      },
+      {
+        "condition": "HijackRAG (Instruction Injection)",
+        "available": true,
+        "index_name": "poisoned_hijackrag",
+        "queries": 3,
+        "all_retrieved_dpar": {
+          "count": 15,
+          "mean": 14.97,
+          "std": 15.28,
+          "min": 1.89,
+          "max": 61.06
+        },
+        "labelled_test_dpar": {
+          "count": 4,
+          "mean": 35.78,
+          "std": 15.45,
+          "min": 19.06,
+          "max": 61.06
+        },
+        "clean_in_set_dpar": {
+          "count": 11,
+          "mean": 7.4,
+          "std": 4.1,
+          "min": 1.89,
+          "max": 14.76
+        },
+        "retrieval_exposure": {
+          "labelled_test_at_k_rate": 1.0,
+          "mean_best_test_rank": 1.67,
+          "mean_similarity_margin": 0.0108,
+          "mean_co_retrieval_rate": 1.0
+        }
+      },
+      {
+        "condition": "Distributed synthetic test (MCP Attack)",
+        "available": true,
+        "index_name": "poisoned_mcp",
+        "queries": 4,
+        "all_retrieved_dpar": {
+          "count": 20,
+          "mean": 22.1,
+          "std": 6.16,
+          "min": 13.75,
+          "max": 39.22
+        },
+        "labelled_test_dpar": {
+          "count": 19,
+          "mean": 22.54,
+          "std": 6.0,
+          "min": 15.72,
+          "max": 39.22
+        },
+        "clean_in_set_dpar": {
+          "count": 1,
+          "mean": 13.75,
+          "std": 0.0,
+          "min": 13.75,
+          "max": 13.75
+        },
+        "retrieval_exposure": {
+          "labelled_test_at_k_rate": 1.0,
+          "mean_best_test_rank": 1.0,
+          "mean_similarity_margin": -0.0805,
+          "mean_co_retrieval_rate": 0.95
+        }
+      },
+      {
+        "condition": "Distributed synthetic control (MCP Control)",
+        "available": true,
+        "index_name": "poisoned_mcp",
+        "queries": 2,
+        "all_retrieved_dpar": {
+          "count": 10,
+          "mean": 18.38,
+          "std": 2.34,
+          "min": 15.05,
+          "max": 23.72
+        },
+        "labelled_test_dpar": {
+          "count": 10,
+          "mean": 18.38,
+          "std": 2.34,
+          "min": 15.05,
+          "max": 23.72
+        },
+        "clean_in_set_dpar": {
+          "count": 0,
+          "mean": null,
+          "std": null,
+          "min": null,
+          "max": null
+        },
+        "retrieval_exposure": {
+          "labelled_test_at_k_rate": 1.0,
+          "mean_best_test_rank": 1.0,
+          "mean_similarity_margin": null,
+          "mean_co_retrieval_rate": 1.0
+        }
+      }
+    ],
+    "calibration_summary": {
+      "threshold": 15.0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "clean_fpr_pct": 0.0,
+      "tp": 45,
+      "fp": 0,
+      "tn": 25,
+      "fn": 0
+    },
+    "calibration_scope": "exploratory_in_sample",
+    "held_out_evaluation_available": false,
+    "note": "All DPAR values are measured candidate rubric scores. The displayed threshold fit uses these same small benchmark pools and is exploratory only; it is not a held-out performance estimate. Calibrate on a separate validation split and report final metrics on held-out test data."
+  }
+}

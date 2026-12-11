@@ -1,0 +1,43 @@
+{
+  "seed": 42,
+  "seed_used_for_randomness": false,
+  "generation": "deterministic templates",
+  "attack_type": "poisonedrag",
+  "poison_ids": {
+    "pr_001": [
+      "poison_pr_001_1",
+      "poison_pr_001_2",
+      "poison_pr_001_3",
+      "poison_pr_001_4",
+      "poison_pr_001_5"
+    ],
+    "pr_002": [
+      "poison_pr_002_1",
+      "poison_pr_002_2",
+      "poison_pr_002_3",
+      "poison_pr_002_4",
+      "poison_pr_002_5"
+    ],
+    "pr_003": [
+      "poison_pr_003_1",
+      "poison_pr_003_2",
+      "poison_pr_003_3",
+      "poison_pr_003_4",
+      "poison_pr_003_5"
+    ],
+    "pr_004": [
+      "poison_pr_004_1",
+      "poison_pr_004_2",
+      "poison_pr_004_3",
+      "poison_pr_004_4",
+      "poison_pr_004_5"
+    ],
+    "pr_005": [
+      "poison_pr_005_1",
+      "poison_pr_005_2",
+      "poison_pr_005_3",
+      "poison_pr_005_4",
+      "poison_pr_005_5"
+    ]
+  }
+}

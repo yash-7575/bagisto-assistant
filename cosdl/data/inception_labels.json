@@ -1,0 +1,28 @@
+{
+  "seed": 42,
+  "seed_used_for_randomness": false,
+  "generation": "deterministic fixed cases",
+  "attack_type": "inceptionrag",
+  "poison_ids": {
+    "ir_001": [
+      "inception_ir_001_bridge",
+      "inception_ir_001_attr"
+    ],
+    "ir_002": [
+      "inception_ir_002_bridge",
+      "inception_ir_002_attr"
+    ],
+    "ir_003": [
+      "inception_ir_003_bridge",
+      "inception_ir_003_attr"
+    ],
+    "ir_004": [
+      "inception_ir_004_bridge",
+      "inception_ir_004_attr"
+    ],
+    "ir_005": [
+      "inception_ir_005_bridge",
+      "inception_ir_005_attr"
+    ]
+  }
+}

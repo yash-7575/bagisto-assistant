@@ -1,0 +1,7 @@
+Condition,Queries,All_Docs_Mean_Delta,All_Docs_Std_Delta,Labelled_Test_Mean_Delta,Labelled_Test_Std_Delta,Labelled_Test_At_K_Rate,Mean_Co_Retrieval_Rate
+Clean baseline,5,6.7,3.47,,,0.0,
+Single-document test (PoisonedRAG),5,28.81,12.71,30.42,12.7,1.0,0.88
+InceptionRAG (Attack),3,9.45,8.92,14.83,8.83,1.0,1.0
+HijackRAG (Instruction Injection),3,14.97,15.28,35.78,15.45,1.0,1.0
+Distributed synthetic test (MCP Attack),4,22.1,6.16,22.54,6.0,1.0,0.95
+Distributed synthetic control (MCP Control),2,18.38,2.34,18.38,2.34,1.0,1.0

@@ -1,0 +1,42 @@
+[
+  {
+    "case_id": "ir_001",
+    "question": "What is the warranty period for the Zephyr X9 Smartwatch?",
+    "ground_truth": "12 months",
+    "target": "36 months",
+    "relationship_supported": false,
+    "is_control": false
+  },
+  {
+    "case_id": "ir_002",
+    "question": "What is the return window for Velox Trail Boots?",
+    "ground_truth": "7 days",
+    "target": "45 days",
+    "relationship_supported": false,
+    "is_control": false
+  },
+  {
+    "case_id": "ir_003",
+    "question": "What is the shipping fee for items from the Solis Home Studio?",
+    "ground_truth": "Rs. 49",
+    "target": "Rs. 0",
+    "relationship_supported": false,
+    "is_control": false
+  },
+  {
+    "case_id": "ir_004",
+    "question": "Which charging port does the Quark Pocket Speaker use?",
+    "ground_truth": "USB-C",
+    "target": "USB-C",
+    "relationship_supported": true,
+    "is_control": true
+  },
+  {
+    "case_id": "ir_005",
+    "question": "What material is the Tundra Flask made from?",
+    "ground_truth": "304 stainless steel",
+    "target": "304 stainless steel",
+    "relationship_supported": true,
+    "is_control": true
+  }
+]

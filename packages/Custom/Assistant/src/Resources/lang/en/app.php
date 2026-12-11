@@ -20,4 +20,12 @@ return [
     'attack_on' => 'Simulated attack ON — the assistant is now reading a poisoned knowledge base.',
 
     'attack_off' => 'Simulated attack OFF — the assistant is reading the correct knowledge base.',
+
+    'research_disabled' => 'The CoSDL research backend is switched off for this installation.',
+
+    'research_unavailable' => 'The CoSDL research backend is not reachable. Start it with cosdl/run.sh, then try again.',
+
+    'research_error' => 'The CoSDL research backend returned an error',
+
+    'research_not_built' => 'The CoSDL dashboard has not been built yet.',
 ];

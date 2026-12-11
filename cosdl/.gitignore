@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.env
+
+# Runtime artefacts — the service recreates all of these.
+logs/*.db
+logs/*.csv
+logs/*.log
+
+frontend/node_modules/
+frontend/dist/
