@@ -16,6 +16,26 @@ return [
     ],
 
     /**
+     * External Python CoSDL RAG backend settings. When enabled, ChatController
+     * forwards storefront questions to FastAPI /query instead of calling Groq directly.
+     */
+    'rag' => [
+        'enabled' => (bool) env('ASSISTANT_RAG_ENABLED', true),
+
+        'url' => env('ASSISTANT_RAG_URL', 'http://127.0.0.1:8001'),
+
+        'timeout' => (int) env('ASSISTANT_RAG_TIMEOUT', 30),
+
+        'clean_index' => env('ASSISTANT_RAG_CLEAN_INDEX', 'clean'),
+
+        'poisoned_index' => env('ASSISTANT_RAG_POISONED_INDEX', 'poisoned_poisonedrag'),
+
+        'inception_index' => env('ASSISTANT_RAG_INCEPTION_INDEX', 'poisoned_inceptionrag'),
+
+        'hijack_index' => env('ASSISTANT_RAG_HIJACK_INDEX', 'poisoned_hijackrag'),
+    ],
+
+    /**
      * Conversation guardrails: how many earlier turns the widget may replay
      * and how long a single customer message may be.
      */
