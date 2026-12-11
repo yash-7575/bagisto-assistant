@@ -20,15 +20,17 @@
 
 \begin{abstract}
 We evaluate the CoSDL defence layer on four poisoning families already present in
-the repository. The defence reduces attack success from 13/15 (86.7\%) to 7/15 (46.7\%), but the reduction is
-concentrated in the distributed MCP family, and compare against RAGuard
-(partial ZKIP) on the same instances, where the two defences fail in opposite
-directions; PoisonedRAG, InceptionRAG and
+the repository, comparing three arms on identical instances: vanilla RAG,
+RAGuard (its ZKIP layer, partially reproduced) and CoSDL. CoSDL reduces attack
+success from 13/15 (86.7\%) to
+7/15 (46.7\%), but the reduction is
+concentrated in the distributed MCP family; PoisonedRAG, InceptionRAG and
 HijackRAG still reach the generator because their composite scores fall below
-$\tau_1$. Every figure is derived from a single exported record of 48 query executions; the 15 attack instances were run
-once per arm, so all attack-rate and latency values are PRELIMINARY. Detection
-metrics are IN-SAMPLE, because the thresholds were fixed on these same cases.
-No held-out evaluation exists.
+$\tau_1$. RAGuard fails in the opposite direction, stopping the
+instruction-injection family that CoSDL misses. Every value is derived from one
+exported record of 48 executions with a single run per
+instance, so attack-rate and latency values are PRELIMINARY; detection metrics
+are IN-SAMPLE and no held-out evaluation exists.
 \end{abstract}
 
 \section{Experimental setup}
@@ -234,30 +236,35 @@ Actual benign & FP = 2 & TN = 7 & RAGuard (ZKIP) & 24 & 16556.3 & 33416.0 & 3761
 \bottomrule
 \end{tabular}
 \end{table}
-
 \begin{table}[t]
 \centering
-\caption{Detection at query level for both defences. IN-SAMPLE: thresholds were
-fixed on these cases, so values are optimistic. RAGuard removes a passage when
-$A_{\max}>\tau^{*}=0.005$; CoSDL flags when the action is REVIEW or
-FILTER. Specificity: RAGuard 0.111, CoSDL 0.778.}
+\caption{Three-arm comparison over the 15 attack instances.
+ASR is still-targeted over instances; Corrected, Isolated and Wrong are the
+four-way outcomes. Precision, recall, $F_1$ and FPR treat an attack as positive
+and a flagged query as predicted positive. IN-SAMPLE for both defences, since
+thresholds were fixed on these cases. Specificity: RAGuard 0.111,
+CoSDL 0.778.}
 \label{tab:det}
-\begin{tabular}{@{}lrrrrrrrr@{}}
+\small
+\begin{tabular}{@{}lrrrrrrrrr@{}}
 \toprule
-Arm & TP & FP & FN & TN & Precision & Recall & $F_1$ & FPR\\
+Arm & ASR & Corrected & Isolated & Wrong & Precision & Recall & $F_1$ & FPR & Calls\\
 \midrule
-RAGuard (ZKIP) & 13 & 8 & 2 & 1 & 0.619 & 0.867 & 0.722 & 0.889\\
-CoSDL (full) & 8 & 2 & 7 & 7 & 0.800 & 0.533 & 0.640 & 0.222\\
+Vanilla RAG & 13/15 & 2 & 0 & 0 & n/a$^\dagger$ & 0 & n/a & -- & 1\\
+RAGuard (ZKIP) & 10/15 & 4 & 0 & 1 & 0.619 & 0.867 & 0.722 & 0.889 & 6\\
+CoSDL (full) & 7/15 & 5 & 3 & 0 & 0.800 & 0.533 & 0.640 & 0.222 & 1\\
 \bottomrule
 \end{tabular}
 \end{table}
 
+\noindent$^\dagger$Vanilla RAG never flags a query, so its precision is
+undefined and its recall is zero by construction; it is included so the
+comparison covers every arm measured on these instances.
 Precision of 0.800 against recall of 0.533 reflects a
 conservative detector: what it flags it usually gets right, but it misses the
 majority of attacks. The two false positives are InceptionRAG \emph{supported}
 controls, where REVIEW withheld the supporting passage and the generator
 abstained. That is a real cost of the withholding rule.
-
 \begin{figure}[t]
 \centering
 \includegraphics[width=0.62\linewidth]{figures/fig_risk_dist.png}
