@@ -88,3 +88,15 @@ repository and are run unmodified.
 cd cosdl/frontend && npm install && npm run dev     # :5173, proxies /api/cosdl -> :8001
 npm run build                                        # served by FastAPI at /dashboard
 ```
+
+## Container image
+
+```bash
+docker build -t cosdl-defense:0.1.0 .
+docker run --rm -p 8001:8001 -e GROQ_API_KEY=<key> cosdl-defense:0.1.0
+```
+
+CPU-only torch, `all-MiniLM-L6-v2` baked in, non-root user, healthcheck on
+`/health`. `.env` is excluded by `.dockerignore`; the API key is passed at run
+time and never stored in the image. Image size is about 3 GB, dominated by
+torch and transformers.

@@ -1,0 +1,22 @@
+# Never bake secrets or local state into the image.
+.env
+.env.*
+
+# Local virtualenv is 5.7 GB and is rebuilt inside the image.
+.venv/
+
+# Frontend is built separately and served by Laravel; not needed here.
+frontend/node_modules/
+frontend/dist/
+
+# Runtime artefacts.
+logs/*.db
+logs/*.log
+logs/*.csv
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Tooling noise.
+.git/
+.gitignore
