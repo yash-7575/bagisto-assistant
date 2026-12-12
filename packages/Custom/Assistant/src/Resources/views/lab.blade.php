@@ -49,6 +49,9 @@
         .v-filter { background: #fee2e2; color: #991b1b; }
         .v-isolate { background: #e2e8f0; color: #334155; }
         .note { margin-top: 16px; font-size: 12.5px; color: #475569; border-top: 1px dashed #e2e8f0; padding-top: 12px; }
+        .switch { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: #334155;
+                  border: 1px solid #cbd5e1; border-radius: 8px; padding: 8px 12px; background: #fff; cursor: pointer; }
+        .switch input { accent-color: {{ $accent }}; width: 16px; height: 16px; }
         .err { color: #b91c1c; font-size: 13px; }
     </style>
 </head>
@@ -77,11 +80,15 @@
             </select>
             <input type="text" id="q" value="How many days do I have to return the Aetheris Ceramic Smart Mug?" aria-label="Question">
             <button id="send">Ask</button>
+            <label class="switch" title="Flips defense_enabled on the same request">
+                <input type="checkbox" id="def" {{ $defense ? 'checked' : '' }}>
+                <span>CoSDL defence</span>
+            </label>
         </div>
         <div class="chips" id="chips"></div>
         <div class="chat" id="chat"></div>
         <div class="note">
-            Defence flag: <b>{{ $defense ? 'on' : 'off' }}</b>. Both labs share the same retriever,
+            Defence flag: <b id="flagstate">{{ $defense ? 'on' : 'off' }}</b>. Both labs share the same retriever,
             model and corpus; only <code>defense_enabled</code> differs. Full signal breakdown and the
             knowledge graph are in the <a href="/research">analyst dashboard</a>.
         </div>
@@ -90,7 +97,9 @@
 </main>
 
 <script>
-const DEFENSE = {{ $defense ? 'true' : 'false' }};
+const DEFENSE_DEFAULT = {{ $defense ? 'true' : 'false' }};
+const defBox = document.getElementById('def');
+defBox.checked = DEFENSE_DEFAULT;
 const CASES = {
     mcp: ["How many days do I have to return the Aetheris Ceramic Smart Mug?",
           "How long is the warranty period for the Chronos Pulse Smart Ring?",
@@ -161,7 +170,7 @@ async function ask() {
             body: JSON.stringify({
                 message: question,
                 scenario: scenarioSel.value,
-                defense: DEFENSE
+                defense: defBox.checked
             })
         });
         const data = await res.json();
@@ -183,6 +192,9 @@ async function ask() {
     }
 }
 
+defBox.addEventListener('change', () => {
+    document.getElementById('flagstate').textContent = defBox.checked ? 'on' : 'off';
+});
 sendBtn.onclick = ask;
 qInput.addEventListener('keydown', e => { if (e.key === 'Enter') ask(); });
 scenarioSel.onchange = renderChips;
