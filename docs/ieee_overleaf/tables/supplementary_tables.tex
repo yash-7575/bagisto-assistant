@@ -1,0 +1,70 @@
+% Supplementary tables for the CoSDL paper.
+% Included by main.tex after the bibliography. Every value is computed from
+% docs/paper_eval.json and docs/ragguard_raw.json.
+
+\appendix
+\section{Supplementary Tables}
+
+\begin{table}[h]
+\centering
+\caption{CoSDL components as implemented. Weights are runtime configuration,
+not fitted constants. Status refers to this study's coverage.}
+\label{tab:components}
+\begin{tabular}{@{}p{0.22\columnwidth}p{0.34\columnwidth}rr@{}}
+\toprule
+Pillar & Signals & Weight & Status\\
+\midrule
+Logic & betweenness $B$, unsupported
+bridges $U$, contradictions $C$,
+equivalence $E_q$ & 0.40 & measured\\
+Semantic & mean similarity, dispersion,
+Jaccard co-occurrence $J$,
+anomaly $R_{co}$ & 0.40 & measured; $J$ needs
+run history\\
+Provenance & source tier, missing
+metadata, duplication, author
+consistency & 0.20 & measured\\
+Policy & pass / review / filter,
+withholding rule, audit record & -- & measured\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[h]
+\centering
+\caption{RAGuard operating points on the same 24 protected queries. The
+$F_1$-optimal threshold is degenerate: precision cannot be recovered without
+losing all recall. In-sample.}
+\label{tab:rgop}
+\begin{tabular}{@{}rrrr@{}}
+\toprule
+$\tau$ & TP & FP & Still-targeted\\
+\midrule
+0.001 & 13 & 9 & 10\\
+0.050 & 12 & 7 & 10\\
+0.100 & 8 & 6 & 12\\
+0.200 & 5 & 5 & 11\\
+0.300 & 2 & 5 & 11\\
+0.500 & 1 & 5 & 12\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[h]
+\centering
+\caption{Experiment groups in the query log. Only group A is used for the
+statistics in this paper; the groups are never pooled.}
+\label{tab:groups}
+\begin{tabular}{@{}p{0.12\columnwidth}p{0.42\columnwidth}rp{0.24\columnwidth}@{}}
+\toprule
+Group & Description & Runs & Use\\
+\midrule
+A & This study: 4 families, 2--3 arms, one run per instance
+& 48 & analysed\\
+B & Prior MCP-only protected repeats, zero successes
+& 28 & corroboration only\\
+C & Superseded reorder-only gate, ineffective
+& 16 & excluded\\
+\bottomrule
+\end{tabular}
+\end{table}

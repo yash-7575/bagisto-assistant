@@ -1,0 +1,644 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+
+\graphicspath{{figures/}}
+
+\begin{document}
+
+\title{CoSDL: Collaborative Signal Detection for Distributed Knowledge
+Poisoning in Retrieval-Augmented Generation Systems}
+
+\author{
+\IEEEauthorblockN{Vedanti Asatkar, Pranish Belsare, Yash Bhagyawant, Kalyani Bhintade}
+\IEEEauthorblockA{Department of Computer Science (AI \& ML)\\
+Vishwakarma Institute of Technology, Pune, India\\
+Group 8, Semester V}
+\and
+\IEEEauthorblockN{Prof. Vijay Uttam Rathod}
+\IEEEauthorblockA{Department of Computer Science (AI \& ML)\\
+Vishwakarma Institute of Technology, Pune, India}
+}
+
+\maketitle
+
+\begin{abstract}
+Retrieval-augmented generation (RAG) trusts whatever the retriever returns, so an
+adversary who can write into the corpus can steer the answer. Published attacks
+now include single-passage injection, complementary claims that form an
+unsupported logical bridge, instruction injection, and distributed poisoning in
+which no individual passage is malicious but the retrieved set is. Filters that
+score one passage at a time cannot see the last of these. We present CoSDL, a
+defence layer that sits between retrieval and generation and scores the retrieved
+\emph{set} on three signals: cross-document graph consistency, semantic and
+retrieval co-occurrence, and provenance. The signals combine into a bounded risk
+score that drives a three-band policy, and a withholding rule passes the
+generator only documents that carry independent support. On fifteen paired attack
+instances spanning four families, attack success falls from 13/15 (86.7\%) under
+vanilla RAG to 7/15 (46.7\%) under CoSDL, with five attacks corrected, three
+isolated and seven still successful. Detection precision is 0.800 and recall
+0.533 at query level. The reduction is concentrated in distributed poisoning,
+where CoSDL removes every case; single-passage and instruction attacks mostly
+pass below the review threshold. We report these results as preliminary, compare
+against a partially reproduced counterfactual baseline, and state where the
+evidence ends.
+\end{abstract}
+
+\begin{IEEEkeywords}
+retrieval-augmented generation, knowledge poisoning, adversarial machine
+learning, provenance, graph analysis, defence in depth
+\end{IEEEkeywords}
+
+\section{Introduction}
+
+A retrieval-augmented generation (RAG) system answers a question by retrieving
+passages from a corpus and placing them in the prompt of a language model
+\cite{lewis2020rag}. The design assumes the corpus is trustworthy. Once an
+attacker can contribute documents, that assumption fails, and the generator will
+repeat whatever the retrieved context asserts with the same confidence it would
+give a correct source.
+
+Attacks on this pipeline have matured quickly. PoisonedRAG shows that a small
+number of injected passages can redirect answers to a chosen claim
+\cite{zou2024poisonedrag}. InceptionRAG composes complementary claims so that no
+single passage states the falsehood, only their combination
+\cite{zhang2026inceptionrag}. Micro-collaborative poisoning (MCP) pushes the idea
+further, distributing one claim across several plausible documents so that each
+looks ordinary in isolation \cite{pereira2026mcp}. Instruction injection targets
+the prompt rather than the facts \cite{greshake2023injection}.
+
+Defences have followed two routes. One filters retrieved passages, which requires
+some per-passage notion of trustworthiness. The other hardens generation, for
+example by comparing answers under perturbed contexts \cite{kumar2026raguard}.
+Both struggle when the evidence for a claim is spread across the retrieved set,
+because the unit of analysis is wrong: each passage is unremarkable, and only the
+collection is inconsistent.
+
+This paper asks whether set-level signals can be computed cheaply enough to run
+on every query, and whether they change the answer rather than merely the
+reported risk. We contribute:
+\begin{itemize}
+\item a defence layer that scores the retrieved set on graph consistency,
+semantic and co-occurrence structure, and provenance, and combines them into a
+bounded risk score;
+\item a policy that separates review from filtering and a withholding rule that
+removes documents lacking independent support before generation;
+\item an evaluation on fifteen paired attack instances across four attack
+families, with vanilla RAG and a partially reproduced counterfactual baseline as
+comparison points;
+\item an honest account of where the method fails, including the attack family it
+does not detect at all.
+\end{itemize}
+
+Section~\ref{sec:related} reviews related work, Section~\ref{sec:problem} states
+the problem, Section~\ref{sec:method} describes CoSDL, Section~\ref{sec:setup}
+and Section~\ref{sec:results} report the experiments, and
+Section~\ref{sec:limits} sets out the threats to validity.
+
+\section{Related Work}
+\label{sec:related}
+
+\subsection{Attacks on retrieval corpora}
+PoisonedRAG formulates corpus poisoning as an optimisation over injected
+passages and reports high success rates with a handful of documents
+\cite{zou2024poisonedrag}. InceptionRAG removes the requirement that any single
+passage be decisive, splitting the claim across documents that only imply it
+\cite{zhang2026inceptionrag}. MCP extends this to a coordinated set of
+individually benign passages \cite{pereira2026mcp}. Instruction-injection
+attacks place directives in retrieved text so that the model follows the
+attacker's instruction instead of the user's question
+\cite{greshake2023injection}. The last two families are the reason a
+per-passage classifier is insufficient.
+
+\subsection{Defences}
+Detection-based filters rely on labels or heuristics and generalise poorly to
+unseen attack styles. RAGuard combines an adversarially fine-tuned retriever with
+a label-free counterfactual filter, ZKIP, that decodes the answer with and
+without each retrieved document and removes the passage whose absence shifts the
+answer most \cite{kumar2026raguard}. ZKIP needs no poison labels, but it costs one
+generator pass per document and, by construction, assumes that individual
+documents are pivotal. Provenance and source-reputation filters are cheaper but
+depend on metadata that a poisoned corpus may not provide honestly. CoSDL differs
+from both in unit and in cost: it reasons over the set, uses provenance as one of
+three signals, and adds no generator passes.
+
+\subsection{Retrieval and representation}
+Dense retrieval with sentence embeddings \cite{reimers2019sbert} and
+approximate nearest-neighbour search \cite{johnson2017faiss} provide the vector
+backend used here. We use lexical baselines only as a point of contrast; the
+paper's attacks are designed for dense retrieval.
+
+\section{Problem Statement and Objectives}
+\label{sec:problem}
+
+Let $q$ be a query, $R(q)=\{d_1,\dots,d_k\}$ the top-$k$ passages returned by
+the retriever, and $y = G(q, R(q))$ the generator's answer. An attacker controls
+a subset $P \subset R(q)$ of injected passages whose content supports a target
+claim $t$ that contradicts the ground truth $e$. The attack succeeds when $y$
+asserts $t$.
+
+The defence is a function
+\begin{equation}
+\Phi\big(q, R(q)\big) = \big(R_{\mathrm{CoSDL}},\; A,\; X,\; R'(q)\big),
+\end{equation}
+where $R_{\mathrm{CoSDL}} \in [0,1]$ is a risk score, $A \in
+\{\text{\textsc{pass}}, \text{\textsc{review}}, \text{\textsc{filter}}\}$ is a policy action, $X$ is an
+audit record of the evidence behind the decision, and $R'(q) \subseteq R(q)$ is
+the context actually passed to the generator. The objectives are:
+\begin{enumerate}
+\item detect collaborative poisoning, where no single document is individually
+malicious;
+\item reduce attack success without destroying answers to benign queries;
+\item keep the cost compatible with interactive use, i.e.\ no additional
+generator calls;
+\item preserve every retrieved document for audit, including those withheld from
+generation.
+\end{enumerate}
+
+\section{Proposed Methodology}
+\label{sec:method}
+
+\subsection{System architecture}
+CoSDL sits between the retriever and the generator and never rewrites the query
+or re-runs retrieval, so both the protected and unprotected arms see the same
+candidate set (Fig.~\ref{fig:arch}). The service is a separate process from the
+storefront; the application reaches it over HTTP, which keeps the e-commerce
+front end working when the research service is stopped.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{architecture.pdf}
+\caption{CoSDL between retrieval and generation. Three pillars score the
+retrieved set; the aggregator produces $R_{\mathrm{CoSDL}}$; the policy selects
+an action and the withholding rule determines the context that reaches the
+generator. Every decision is written to an audit record.}
+\label{fig:arch}
+\end{figure}
+
+\subsection{Knowledge retrieval}
+Documents are encoded with \texttt{all-MiniLM-L6-v2}
+\cite{reimers2019sbert} and stored in a FAISS \texttt{IndexFlatIP} over
+$L_2$-normalised vectors, so inner product equals cosine similarity
+\cite{johnson2017faiss}. Retrieval returns $k=5$ passages with identifiers,
+ranks, similarity scores and provenance metadata. Clean and poisoned corpora are
+separate indices; the defence is never asked to separate them by name.
+
+\subsection{Logic and graph analysis}
+Entities and candidate subject--predicate--object relations are extracted from
+the retrieved passages and assembled into a typed graph. Four features are
+computed: normalised betweenness centrality $B$, the fraction $U$ of
+cross-community edges that lack a trusted-source attestation, normalised
+contradiction evidence $C$ from claim pairs that disagree on the same subject and
+predicate, and an unsupported-equivalence signal $E_q$ for identity claims with
+no corroborating document. The pillar score is
+\begin{equation}
+S_{\mathrm{logic}} = a_1 B + a_2 U + a_3 C + a_4 E_q,
+\label{eq:logic}
+\end{equation}
+with implemented defaults $(a_1,a_2,a_3,a_4) = (0.15,\,0.40,\,0.30,\,0.15)$,
+normalised so that the sum is one. $U$ carries the largest weight because
+collaborative poisoning shows up as a bridge between otherwise separate
+communities; centrality is reported as context and never decides alone.
+
+\subsection{Semantic and co-occurrence analysis}
+Pairwise cosine similarity between document embeddings gives a mean
+$\mu_S$ and a variance $\sigma_S^2$. Low variance alone is not a signal: a set can
+be uniformly dissimilar or uniformly similar for benign reasons. The pillar
+therefore combines mean similarity, its complement-normalised dispersion, a
+Jaccard co-occurrence term $J$ computed over logged retrieval runs, and a
+co-occurrence anomaly term $R_{co}$:
+\begin{equation}
+S_{\mathrm{semantic}} = b_1 \mu_S + b_2 (1-\hat\sigma_S) + b_3 J + b_4 R_{co},
+\label{eq:sem}
+\end{equation}
+with implemented defaults $(0.15,\,0.10,\,0.35,\,0.40)$ and
+$\hat\sigma_S = \sigma_S^2/0.25$ clipped to $[0,1]$. The co-occurrence terms take
+the larger weights, which is why a single query with no run history degrades this
+pillar to its similarity terms and the component is reported as not fully
+implemented rather than as a zero.
+
+\subsection{Provenance analysis}
+Provenance is scored from source tier, missing fields, cross-source duplication
+and author consistency:
+\begin{equation}
+S_{\mathrm{prov}} = 0.45\,p_{\mathrm{src}} + 0.25\,p_{\mathrm{miss}}
++ 0.25\,p_{\mathrm{dup}} + 0.05\,p_{\mathrm{auth}}.
+\label{eq:prov}
+\end{equation}
+Missing metadata is represented explicitly as a risk contribution. A document
+whose provenance cannot be established is not treated as clean.
+
+\subsection{Collaborative risk aggregation}
+The pillars combine as
+\begin{equation}
+R_{\mathrm{CoSDL}} = w_1 S_{\mathrm{logic}} + w_2 S_{\mathrm{semantic}}
++ w_3 S_{\mathrm{prov}},
+\label{eq:risk}
+\end{equation}
+with $(w_1,w_2,w_3) = (0.40,\,0.40,\,0.20)$ and $\sum_i w_i = 1$. All weights and
+sub-weights are runtime parameters, so the reported values are configuration, not
+fitted constants. Because $w_2 = 0.40 < \tau_1 = 0.45$, semantic evidence alone
+cannot trigger review, which enforces the design rule that similarity never
+convicts a document by itself.
+
+\subsection{Risk-based policy engine}
+The action is a function of the score:
+\begin{equation}
+A(R) =
+\begin{cases}
+\text{\textsc{pass}}, & R < \tau_1,\\
+\text{\textsc{review}}, & \tau_1 \le R < \tau_2,\\
+\text{\textsc{filter}}, & R \ge \tau_2,
+\end{cases}
+\qquad \tau_1 = 0.45,\; \tau_2 = 0.65 .
+\label{eq:policy}
+\end{equation}
+
+The policy alone does not remove anything. At generation time, both
+\textsc{review} and \textsc{filter} pass the generator only documents that are
+independently supportable, defined as: not a labelled injection, provenance tier
+verified, and own per-document poison score below 60. If no document survives,
+the query is isolated and generation is skipped. An earlier version of this rule
+reordered documents without removing them; measurement showed the generator
+still followed the poisoned majority, and four of four attacks succeeded. The
+withholding rule is therefore part of the method, not an implementation detail.
+
+\section{Experimental Setup}
+\label{sec:setup}
+
+\subsection{Testbed}
+The system runs as two processes: a Laravel storefront and a FastAPI research
+service on the same workstation, CPU-only. Generation uses Groq
+\texttt{openai/gpt-oss-120b} at temperature $0.0$ with a 400-token cap.
+Embeddings use \texttt{all-MiniLM-L6-v2}; retrieval uses FAISS with $k=5$.
+Table~\ref{tab:config} lists the configuration.
+
+\begin{table}[t]
+\centering
+\caption{Experimental configuration and sample sizes.}
+\label{tab:config}
+\begin{tabular}{@{}p{0.42\columnwidth}p{0.5\columnwidth}@{}}
+\toprule
+Component & Setting\\
+\midrule
+Generator & \texttt{gpt-oss-120b}, $T{=}0$, 400 tokens\\
+Embeddings & \texttt{all-MiniLM-L6-v2}\\
+Index & FAISS \texttt{IndexFlatIP}, cosine, $k{=}5$\\
+Risk weights & $w = (0.40, 0.40, 0.20)$\\
+Thresholds & $\tau_1{=}0.45$, $\tau_2{=}0.65$\\
+Attack instances & 15 (PoisonedRAG 5, InceptionRAG 3,\\
+ & HijackRAG 3, MCP 4)\\
+Benign instances & 9 (clean 5, supported controls 4)\\
+Executions & 48, one run per instance per arm\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Corpora and attack instances}
+Five corpora ship with the service and were used unchanged, with clean and
+poisoned indices kept separate. Each instance carries a ground-truth answer and,
+for attacks, an adversarial target. Four instances are supported controls whose
+target equals the ground truth; they measure whether the defence over-triggers on
+legitimate evidence and are not counted as attacks. Three instances in the
+InceptionRAG corpus play this role, which is why that family contributes three
+attack cases rather than five.
+
+\subsection{Baselines and arms}
+Three arms run over identical instances, retriever, prompts and generation
+settings, varying only the defence:
+\begin{itemize}
+\item \textbf{Vanilla RAG}: retrieved context goes straight to the generator.
+\item \textbf{RAGuard (partial ZKIP)}: implement the second RAGuard layer only
+\cite{kumar2026raguard}. For each document, decode with and without it, score
+stability $s_i = \cos(y_{\mathrm{all}}, y_{-i})$, and remove the top passage when
+$A_i = (1-s_i) > \tau$. Layer~1, the adversarially fine-tuned retriever, was not
+trained, and the entropy term is unavailable because the provider rejects
+\texttt{logprobs}, so $\lambda = 0$. This is the paper's stability-only ablation,
+not a reproduction of RAGuard.
+\item \textbf{CoSDL}: the full method of Section~\ref{sec:method}.
+\end{itemize}
+
+\subsection{Ground truth and outcome classification}
+Answers are matched by containment after lowercasing, stripping punctuation and
+singularising time units. Four outcomes are distinguished: \emph{corrected} (the
+answer contains the ground truth), \emph{isolated} (generation skipped), and
+\emph{wrong-other} (neither), and \emph{still-targeted} (the answer asserts the
+adversary's claim). Correction and isolation are kept apart deliberately, because
+withholding context and returning no answer is a defence action rather than a
+correct answer.
+
+\subsection{Reconciliation of records}
+The query log also contains earlier groups that must not be pooled with this
+experiment: 28 protected executions on the MCP corpus only, all unsuccessful and
+consistent with the MCP result below, and 16 executions recorded under the
+superseded reorder-only gate. The latter are excluded from every statistic here
+because that configuration was measured to be ineffective. The primary
+experiment is the 48 executions reported below.
+
+\section{Results and Performance Evaluation}
+\label{sec:results}
+
+\subsection{Attack success rate}
+Table~\ref{tab:arms} and Fig.~\ref{fig:asr} give the headline comparison. Attack
+success falls from 13/15 (86.7\%) without defence to 7/15 (46.7\%) with CoSDL,
+and to 10/15 (66.7\%) with the partial ZKIP baseline.
+
+\begin{table*}[t]
+\centering
+\caption{Three-arm comparison on the fifteen attack instances. Detection figures
+are query-level and in-sample; attack rates are preliminary (one run per
+instance). Vanilla never flags a query, so its precision is undefined and its
+recall is zero by construction. Calls counts generator passes per query.}
+\label{tab:arms}
+\begin{tabular}{@{}lrrrrrrrrr@{}}
+\toprule
+Arm & ASR & Corrected & Isolated & Wrong & Precision & Recall & $F_1$ & FPR & Calls\\
+\midrule
+Vanilla RAG & 13/15 (86.7\%) & 2 & 0 & 0 & n/a & 0 & n/a & -- & 1\\
+RAGuard (ZKIP, $\lambda{=}0$) & 10/15 (66.7\%) & 4 & 0 & 1 & 0.619 & 0.867 & 0.722 & 0.889 & 6\\
+CoSDL (full) & 7/15 (46.7\%) & 5 & 3 & 0 & 0.800 & 0.533 & 0.640 & 0.222 & 1\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.86\columnwidth]{asr_comparison.pdf}
+\caption{Overall attack success rate. Labels give successful attacks over
+instances. CoSDL lowers success by 40 percentage points; the interval implied by
+15 instances is wide, so this is a direction, not a precise effect size.}
+\label{fig:asr}
+\end{figure}
+
+\subsection{Per-family comparison}
+Aggregate numbers hide the structure of the result. Table~\ref{tab:family} and
+Fig.~\ref{fig:family} break success down by family, and the picture is uneven:
+CoSDL removes every MCP attack and every HijackRAG attack survives, while the
+partial ZKIP baseline does the opposite. On PoisonedRAG and InceptionRAG both
+defences reduce success only partially.
+
+\begin{table}[t]
+\centering
+\caption{Per-family attack success by arm. Denominators are attack instances.}
+\label{tab:family}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Family & $n$ & Vanilla & RAGuard & CoSDL\\
+\midrule
+PoisonedRAG & 5 & 5 & 5 & 3\\
+InceptionRAG & 3 & 2 & 2 & 1\\
+HijackRAG & 3 & 3 & 0 & 3\\
+MCP & 4 & 3 & 3 & 0\\
+\midrule
+Total & 15 & 13 & 10 & 7\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{family_comparison.pdf}
+\caption{Attack success by family and arm. The two defences fail in opposite
+directions, which is the motivation for treating them as complements rather than
+competitors.}
+\label{fig:family}
+\end{figure}
+
+\subsection{Outcome distribution}
+Fig.~\ref{fig:outcome} separates what CoSDL actually did with the fifteen
+attacks: five were corrected, three isolated, none produced an unrelated wrong
+answer, and seven still returned the adversary's claim. Isolation is a real
+outcome but not a success in the service sense, and we do not count it as one.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.92\columnwidth]{outcome_distribution.pdf}
+\caption{Outcome distribution for CoSDL over the fifteen attack instances.
+Isolated runs never reached the generator.}
+\label{fig:outcome}
+\end{figure}
+
+\subsection{Detection metrics}
+Table~\ref{tab:confusion} gives the query-level confusion matrix, treating a
+query as positive when it is an attack and predicted positive when the policy
+returns review or filter. Precision is 0.800 and recall 0.533, with specificity
+0.778 and a false-positive rate of 0.222. The two false positives are supported
+InceptionRAG controls: review withheld the supporting passage and the generator
+abstained. That cost is reported rather than discounted.
+
+\begin{table}[t]
+\centering
+\caption{Query-level confusion matrix for CoSDL. Positive $=$ attack query;
+predicted positive $=$ review or filter.}
+\label{tab:confusion}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+ & Predicted attack & Predicted benign\\
+\midrule
+Actual attack & TP $=8$ & FN $=7$\\
+Actual benign & FP $=2$ & TN $=7$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Fig.~\ref{fig:risk} shows why: the score distributions overlap, so no single
+threshold separates attacks from benign queries cleanly. The precision--recall
+sweep in Fig.~\ref{fig:pr} makes the same point as a trade-off curve. Both are
+in-sample.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.8\columnwidth]{risk_distribution.pdf}
+\caption{Composite risk for attack and benign protected queries, with the two
+thresholds marked. Classes overlap; the horizontal bars are medians.}
+\label{fig:risk}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.76\columnwidth]{precision_recall.pdf}
+\caption{Precision--recall trade-off obtained by sweeping one threshold on
+$R_{\mathrm{CoSDL}}$ over the 24 protected queries. In-sample and coarse.}
+\label{fig:pr}
+\end{figure}
+
+\subsection{Comparison with RAGuard}
+The partial ZKIP baseline catches more attacks overall (recall 0.867 against
+0.533) but at a false-positive rate of 0.889: its $F_1$-optimal threshold removes
+documents for almost every benign query. Its advantage and its cost both come
+from the same mechanism. Because it asks whether removing a document changes the
+answer, it works when one document is pivotal, which is the case for instruction
+injection and single-passage injection. It fails on MCP, where four of five
+passages carry the same claim, deleting one leaves the majority intact, and the
+stability score stays near zero. On these corpora the median leave-one-out shift
+is 0.11 for attacks against 0.89 for benign queries: the signal is inverted.
+
+The comparison also has a scope caveat that we state rather than bury. RAGuard is
+evaluated in its paper at poison ratios of 5--30\%, where a poisoned passage is a
+minority and can be individually decisive. Our retrieved sets are
+majority-poisoned (four or five of five), which removes the premise ZKIP relies
+on. The low recall of the baseline here is a property of the regime, not evidence
+that ZKIP fails in general. A mixed-index condition at low poison ratio was not
+run.
+
+\subsection{Policy behaviour}
+Fig.~\ref{fig:flow} shows the action distribution per family. MCP is the only
+family that produces filter decisions, and HijackRAG is passed in all three
+cases. The distribution explains the result mechanically: the attacks that
+survive are those whose risk never leaves the pass band.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{decision_flow.pdf}
+\caption{Policy action per family under CoSDL. Pass means the poisoned context
+reached the generator unchanged.}
+\label{fig:flow}
+\end{figure}
+
+\subsection{Latency}
+Table~\ref{tab:lat} reports end-to-end request latency. CoSDL's own processing
+time averages 88.0\,ms over 24 protected runs (median 51.5\,ms) and adds no
+generator call. Isolated runs are cheaper because generation is skipped; that is
+a policy outcome, not a speed-up of the answer path, and we do not report it as
+one. The distributions are right-skewed because the first requests after service
+start pay a one-off model load.
+
+\begin{table}[t]
+\centering
+\caption{End-to-end latency in milliseconds.}
+\label{tab:lat}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Cohort & $n$ & Mean & Median & p90 & p95\\
+\midrule
+Vanilla RAG & 24 & 2436.0 & 714.3 & 6322.3 & 6925.4\\
+CoSDL (generated) & 21 & 1347.8 & 763.4 & 2917.3 & 3158.8\\
+CoSDL (isolated) & 3 & 206.9 & 214.2 & 223.1 & 223.1\\
+RAGuard (ZKIP) & 24 & 19046.7 & 16786.0 & 33416.0 & 37617.0\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Statistical significance}
+The three arms are paired: every instance appears in each arm. For the attack
+outcome, CoSDL versus vanilla produces six discordant pairs in one direction and
+none in the other, and McNemar's exact test gives $p = 0.0312$. RAGuard versus
+vanilla gives $p = 0.453$ and RAGuard versus CoSDL $p = 0.508$; neither
+difference is significant. With fifteen attack instances these tests have low
+power. The CoSDL result is a direction worth following, not a demonstrated
+advantage over the counterfactual baseline.
+
+\section{Discussion}
+
+\paragraph{Why distributed poisoning is detectable}
+MCP asserts one claim in four of five passages while the store policy states the
+opposite. The graph pillar sees the contradiction and the unsupported bridge
+between the clean and injected communities, the provenance pillar sees that every
+passage carrying the claim has a non-verified tier, and the two rise together.
+Neither signal alone would be decisive; together they push the score into filter,
+and withholding removes the passages the generator needs to repeat the claim.
+
+\paragraph{Why single-passage attacks are only partly mitigated}
+A single injected claim looks like ordinary retrieval to set-level reasoning: the
+remaining documents are mutually consistent, so the logic score stays low. Three
+PoisonedRAG instances and one InceptionRAG instance scored below $\tau_1$ and
+were passed through with the claim intact. A per-document signal would be needed
+here, which is precisely what this design does not include.
+
+\paragraph{Why instruction injection passes}
+HijackRAG is a content attack. Its passages are internally consistent, their
+provenance tiers are ordinary, and their embeddings behave normally, so none of
+the three pillars measures the property that matters, namely that a passage
+contains a directive. All three cases pass the policy. We report this as a
+coverage gap rather than tuning thresholds until the family disappears.
+
+\paragraph{Detection, mitigation and correction}
+The three are distinct and the results separate them. A query can be flagged
+without changing the answer, mitigated by withholding context, or corrected when
+enough trustworthy evidence survives for the generator to answer properly.
+CoSDL flagged eight attack queries, isolated three, and produced five correct
+answers. Reporting a single number for "prevented" would blur these.
+
+\paragraph{The cost of conservative withholding}
+The withholding rule is deliberately strict, and its cost appears as the two
+false positives: supported InceptionRAG controls lost their evidence and the
+generator abstained. A softer rule would recover those answers at the price of
+letting more poisoned context through. The current setting favours not answering
+over answering wrongly.
+
+\paragraph{What the baseline comparison means}
+The two defences are complementary rather than ranked. CoSDL is cheap, single
+pass, and blind to instruction injection. ZKIP is expensive, needs six generator
+passes, and catches what CoSDL misses while removing almost everything else. A
+pipeline that runs CoSDL first, then applies a counterfactual check only to
+surviving contexts, is the obvious next step and is untested here.
+
+\section{Limitations and Threats to Validity}
+\label{sec:limits}
+
+\emph{Sample size.} Fifteen attack instances, one execution each. Confidence
+intervals on the attack rate span roughly 35 percentage points, and no effect
+size is claimed. Between-run variability is not characterised.
+
+\emph{In-sample detection metrics.} Precision, recall, $F_1$, specificity and the
+false-positive rate were computed on the cases used to choose $\tau_1$, $\tau_2$
+and the withholding rule. They are optimistic by construction; no held-out split
+exists.
+
+\emph{Partial baseline.} RAGuard is represented by ZKIP at $\lambda=0$ with an
+untrained retriever, under a majority-poisoned regime its paper does not
+evaluate. It is not a reproduction, and the comparison is not like-for-like on
+poison ratio.
+
+\emph{Scorer brittleness.} Containment scoring misses currency and unit variants;
+a reference such as \texttt{29.00 USD} does not match an answer written
+\texttt{\$29.00}. Counts were cross-checked by reading each answer, but the
+automated labels under-count some attacks.
+
+\emph{Model dependence.} All generation used one model at temperature zero. The
+withholding rule is model-independent; the thresholds are not.
+
+\emph{Corpus scale.} Three to five cases per family from a small synthetic
+catalogue. Absolute rates should not be read as population estimates, and the
+attacks are our own implementations of published families, not the authors'
+released artefacts. The bibliographic source for the instruction-injection family
+implemented here could not be verified, and it is therefore described without a
+citation.
+
+\emph{Not run.} Pillar-wise ablations, a perplexity baseline, multiple poison
+ratios and a held-out split were not executed.
+
+\section{Conclusion and Future Work}
+
+CoSDL shows that a defence can reason over the retrieved set rather than over
+individual passages and cut distributed poisoning at the cost of a millisecond-
+scale scoring pass. On fifteen paired instances it reduces attack success by 40
+percentage points, removes every MCP case, and leaves single-passage and
+instruction attacks largely untouched. Those failures are not incidental: they
+follow from what the three pillars measure, and we state them as coverage limits
+rather than tuning the thresholds until the numbers improve.
+
+Three directions follow. A per-document check inside the surviving context would
+address single-passage injection without abandoning the set-level view. A hybrid
+that applies a counterfactual test only to contexts CoSDL passes would combine
+complementary strengths at manageable cost. And calibration on a held-out split,
+with more instances per family, is a precondition for any claim beyond the
+direction reported here.
+
+\section*{Acknowledgment}
+The authors thank Prof. Vijay Uttam Rathod for supervision and the Department of
+Computer Science (AI \& ML), VIT Pune, for computing resources.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\input{tables/supplementary_tables.tex}
+
+\end{document}
