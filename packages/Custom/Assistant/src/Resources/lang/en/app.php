@@ -9,6 +9,9 @@ return [
 
     'placeholder' => 'Type your message...',
 
+    'demo_note'  => 'The toggle above is a simulated poisoning demo. Real corpus:',
+    'demo_attack' => 'attack lab',
+    'demo_defense' => 'defence lab',
     'send' => 'Send',
 
     'close' => 'Close chat',

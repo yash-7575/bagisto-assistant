@@ -47,6 +47,13 @@
                 </svg>
             </button>
         </form>
+
+        <p class="asst-demo">
+            {{ trans('assistant::app.demo_note') }}
+            <a href="/attack" target="_blank" rel="noopener">{{ trans('assistant::app.demo_attack') }}</a>
+            &middot;
+            <a href="/defense" target="_blank" rel="noopener">{{ trans('assistant::app.demo_defense') }}</a>
+        </p>
     </section>
 </div>
 
@@ -99,6 +106,9 @@
     .asst--attacked .asst-head { background: #991b1b; }
     .asst--attacked .asst-toggle { background: #991b1b; box-shadow: 0 6px 20px rgba(153, 27, 27, .4); }
 
+    .asst-demo { margin: 0; padding: 8px 14px 12px; font-size: 11px; line-height: 1.5;
+                 color: #64748b; border-top: 1px solid #e2e8f0; background: #fff; }
+    .asst-demo a { color: #0f7a5a; font-weight: 600; }
     .asst-log { flex: 1; display: flex; flex-direction: column; gap: 8px; padding: 14px; overflow-y: auto; background: #fafafa; }
 
     .asst-msg { max-width: 84%; padding: 9px 12px; border-radius: 12px; font-size: 14px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
