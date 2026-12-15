@@ -48,3 +48,18 @@ yarn-error.log
 
 /public/build
 /public/research-app
+
+# Private and third-party material kept out of this public repository.
+# Student documents carry names and email addresses; docs/papers holds
+# third-party preprints. Local copies stay on disk, untracked.
+/docs/FF_180_SEM5(1)-7.pdf
+/docs/CoSDL_Bagisto_Team_Roles (1) (1).pdf
+/docs/CoSDL_Complete_Project_Documentation (1).pdf
+/docs/CoSDL_Logbook.docx
+/docs/CoSDL_Master_Knowledge.md
+/docs/CoSDL_Master_Knowledge.tex
+/docs/CoSDL_Project_Report.docx
+/docs/Final Student LogBook - Copy (2).docx
+/docs/SY_TY_Project_Report_With_Student_Form_Tables_2026_27 (1).docx
+/docs/*_Methodology (1).pdf
+/docs/papers/
